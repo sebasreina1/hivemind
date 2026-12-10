@@ -11,10 +11,11 @@ Live: https://sebasreina1.github.io/hivemind/ · Host screen: https://sebasreina
 
 ## T−5 min (projector laptop)
 - [ ] Chrome, normal window (not incognito: the host session must survive a reload), zoom 100 %, full screen (⌃⌘F).
+- [ ] **Hard reload (⌘⇧R)** on the host screen and on your phone after the last deploy: GitHub Pages lets browsers cache JS for 10 min, so a plain reload can run the old version.
 - [ ] Open `/?host` → **Create game**. The lobby shows the QR and the PIN.
 - [ ] Click once on the page so sound can play. Laptop volume up.
 - [ ] Do Not Disturb on. Slack/mail closed. VPN off.
-- [ ] Your phone joined **on mobile data** with the PIN. That makes the 3rd player if only 2 judges join (`start_round` needs ≥ 3 players).
+- [ ] Your phone joined **on mobile data** with the PIN, as backup. With fewer than 3 people, **Start (AI fills the table)** adds 🤖 players automatically, so the game always runs.
 
 ## During the demo
 - Don't start the round until the judges' names are in the lobby. Players who join late only get a role next round.
@@ -27,7 +28,8 @@ Live: https://sebasreina1.github.io/hivemind/ · Host screen: https://sebasreina
 | Venue Wi-Fi blocks / slow | Phones stuck on "joining" | Laptop on phone hotspot. Tell the room to use mobile data. |
 | Sign-up limit (429) | Player sees a rate-limit message | Raise the limit in the Dashboard (30 s). Meanwhile, the people already in keep playing. |
 | QR doesn't scan / doesn't load | — | Read the PIN out loud: open `sebasreina1.github.io/hivemind` and type it. |
-| < 3 players | Start button refuses | Join from your phone and a laptop incognito window. |
+| < 3 players | — | Not a problem: Start fills the table with 🤖 AI players (or press **+ AI player**). |
+| Nobody joins at all | Lobby empty | Join from your phone and play **solo vs the bots** on stage: it shows the whole game in 90 s. |
 | `clue` slow / fails | Clue stays without a similarity | Carry on to the vote. The humans still play, and the AI just has fewer clues. Logs: Dashboard → Edge Functions → clue. |
 | Host stuck in a phase | Timer at 0, nothing happens | Reload `/?host` (same session = still host). If it's still stuck, create a new game: everyone re-joins with the new PIN in ~20 s. |
 | GitHub Pages down | 404 / old version | `npx serve .` + hotspot. Phones can't reach localhost, so play with 3 windows on the laptop (2 incognito). |

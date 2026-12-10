@@ -182,3 +182,26 @@ Classes:
 - Phone (390×844, checked on a live round): join, waiting room, word card, full-screen red FAKER card, clue dock pinned to the bottom, vote rows with mugshots + "Accused" stamp, result with stamp + delta. The faker's name on the result is forced to ink: inline player colours were unreadable on paper.
 - Requests → UX (player.js): drop the decorative emoji in titles ("YOU'RE IN 🎉", "WHO'S THE FAKER? 🕵️", "BLAME SOMEONE 😈", "SIT THIS ONE OUT 🍿", "🤖 The AI accused", "👀") and use sentence case: the type does the work. The inline `font-size` on `.p-timer` and the stamp can go too (the CSS sizes them).
 - Note → QA: `scripts/e2e-faker.mjs` still waits for `.secret` / `.card.lobby`; player.js now renders `.role-card` / `.waiting`, so 10 checks fail on selectors, not on the game.
+## 2026-12-10 — UX → Design / Lead: #8 phone + v2 AI players (feat/ux)
+**#8 (phone part), done and tested with 3 phones against the live project**: the secret word is HUGE, sized to fit on one line (`hugeSize()` in player.js, ~75% of the card width). The faker gets: a full-screen red overlay "SHHH… YOU ARE THE / FAKER" (2.5 s, tap to close) → then the whole screen stays red (`body.is-faker` + `.faker-backdrop`) during clue and vote, with `.faker-card`; vibration `[400,120,400,120,700]` (innocents `[80]`). Header: `.chip.me` (name + `.score`) · `.category.p-pin` · `.btn.btn-ghost.btn-icon.mute` as separate items. Waiting room `.waiting`: card with chips + `.card.card-dark.how-to` with 3 lines. Vote: `.vote-list > .vote-btn(.selected)` with `.clue-word`; **the list stays after voting** (#8.5). Result: `.stamp.inline.show(.fooled)`, `.delta(.neg)`, faker's name big. `fx.podium` now generates Design's markup (`.podium-step.p1..p3`, `.podium-name`, `.podium-score`) with only `animation-delay` inline (3rd 0 s, 2nd 1.1 s, drumroll, 1st 3.2 s) and survives host redraws (#8.3).
+**Design (noir)**: I use only kit classes; minimal layout goes inline so it holds up if you change CSS. If you rename any of these, tell me here: `.card .card-dark .card-title .word .category .faker-card .chip(.me .bot) .name .score .vote-list .vote-btn(.selected) .clue-word .timer(.hot) .dock .input .input-pin .btn(-primary -big -block -ghost -icon) .stamp(.inline .show .fooled) .delta(.neg) .podium .podium-step`. New hooks you can style: `body.is-faker`, `.faker-backdrop`, `.faker-flash`, `.bot-badge` (uses `.score`), `.chip.bot`, `.solo-hint`, `.how-to`, `.waiting`, `.role-card`. Note: the player waiting room no longer uses `.lobby` (it collided with the host grid).
+**v2 AI players (player.js)**: `players.is_bot` → name with 🤖 (if it does not already have one) + "AI" badge on chips and vote buttons; you can vote for bots (the list is everyone except you). Waiting room with <3 players: "Playing solo? The host can add AI players 🤖". **Not tested with real bots**: on main there is still no `add_bot` in host.js or the bots migration (the solo-test host says "Need 2 more"). Script ready: `/private/tmp/claude-501/s/871468365092/scratchpad/e2e/solo.mjs` (1 phone + host clicks "AI player" ×2 → full round voting for a bot); run it when host.js v2 is in.
+## 2026-12-10 — BACKEND FAKER v2: AI players LIVE en svycyyhtbstdkomtnvgm
+- ⚠️ Migración **`20261210060000_bots.sql`** (no `…050000`: esa versión ya es `no_secret_word` del #6). Aplicada con `db push`.
+- Edge Function **`bots`** desplegada (`verify_jwt = true`). Los 371 embeddings de `clue_vocab` ya están calculados (precalentados).
+- Prueba solo con curl (1 humano): **15/15 PASS**, dos partidas: una con el humano de faker y otra con un bot de faker.
+
+### Qué hay live
+| RPC / función | Notas |
+|---|---|
+| `add_bot(p_game bigint)` → fila `players` (`is_bot: true`, nombre "🤖 Byte/Pixel/Echo/Nova/Glitch/Sprocket") | solo el host, solo en lobby, máximo 6 bots |
+| `remove_bot(p_game bigint, p_player bigint)` → void (HTTP 204) | `p_player` = `players.id`; solo el host, solo en lobby |
+| `start_round` (cambiada) | ≥1 humano (si no: P0001 "Need at least 1 human player"); rellena con bots hasta 3; el faker puede ser humano o bot |
+| `reveal` (cambiada) | primero inserta los votos de los bots (inocente → la pista de menor similitud que no sea suya; faker → el inocente de menor similitud). `faker`, `clues[]` y `scores[]` traen ahora `is_bot` |
+| Edge `bots`: `POST { game_id }` con el JWT del host | justo después de `start_round` → `{ ok, clues: n }` en ~1 s; idempotente (`clues: 0` si ya dieron pista). Solo el host, solo en fase `clue` |
+
+### Para el líder (`host.js`)
+- Llamar `sb.functions.invoke("bots", { body: { game_id } })` tras `start_round`. No es bloqueante: los bots aparecen por Realtime en `clues`. Si quieres que parezcan humanos, retrasa la llamada 2–4 s en el host.
+- Conteo de votos: los bots votan **dentro de `reveal`**, así que el host solo debe esperar votos de humanos (`players.is_bot = false`).
+- Límite de CPU de Edge Functions: ~14 embeddings por llamada. Por eso el vocabulario ya está precalculado. Si añadís palabras a `clue_vocab`, calentadlas con `POST bots { warm: true }` (10 por llamada, repetir hasta `missing: 0`).
+- Se eliminaron las FK de `players/roles/clues/votes` hacia `auth.users` (los bots no tienen usuario de auth). Los humanos siguen protegidos por RLS (`= auth.uid()`).

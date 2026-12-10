@@ -81,11 +81,18 @@ jobs:
           SUPABASE_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           mkdir -p _site
-          cp -r index.html css js _site/
+          cp -r index.html css js assets _site/ 2>/dev/null || cp -r index.html css js _site/
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
             echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY repo variables not set — site will show the config error"
           fi
           printf 'window.HIVEMIND_CONFIG = { url: "%s", key: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_KEY" > _site/config.js
+          # Cache-busting: every local js/css URL gets ?v=<commit> so each deploy is fetched fresh
+          # (GitHub Pages serves max-age=600). All imports get the same query, so modules stay singletons.
+          V="${GITHUB_SHA::7}"
+          sed -i -E "s#((src|href)=\"(css|js)/[^\"?]+\.(js|css))\"#\1?v=$V\"#g; s#(src=\"config\.js)\"#\1?v=$V\"#" _site/index.html
+          sed -i -E "s#((from|import\() *[\"']\./[^\"'?]+\.js)([\"'])#\1?v=$V\3#g" _site/js/*.js
+          grep -oE '(src|href)="[^"]+\?v=[^"]+"' _site/index.html
+          grep -ohE "(from|import\() *[\"']\./[^\"']+" _site/js/*.js | sort -u
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

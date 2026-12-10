@@ -160,9 +160,40 @@ function draw() {
         h("span", { class: "category p-pin", text: `PIN ${g.pin}` }),
         h("span", { style: "flex:1" }), muteBtn)
     : null;
-  S.root.replaceChildren(h("div", { class: `player phase-${g?.phase || "join"}` }, top, view));
+  // the faker's whole screen goes red while the role matters (clue + vote)
+  const fakerScreen = !!S.role?.is_faker && S.roleRound === g?.round && (g?.phase === "clue" || g?.phase === "vote");
+  document.body.classList.toggle("is-faker", fakerScreen);
+  const backdrop = fakerScreen ? h("div", { class: "faker-backdrop", "aria-hidden": "true",
+    style: "position:fixed;inset:0;z-index:-1;background:var(--red,#d92b1c);background-image:repeating-linear-gradient(-45deg,#0000 0 18px,#0000001f 18px 36px)" }) : null;
+  const now = nowText();
+  const banner = now ? h("p", { class: "now", role: "status", "aria-live": "polite",
+    style: "margin:0 0 16px;padding:12px 16px;border:3px solid var(--ink,#111);border-radius:14px;background:var(--mustard,#ffc93c);" +
+      "color:var(--ink,#111);font-weight:900;font-size:clamp(17px,5vw,22px);line-height:1.2;text-align:center;box-shadow:0 4px 0 var(--ink,#111)" },
+    h("span", { style: "font:400 .8em var(--display,inherit);letter-spacing:1px;margin-right:8px;opacity:.7", text: "NOW" }), now) : null;
+  S.root.replaceChildren(backdrop || "",h("div", { class: `player phase-${g?.phase || "join"}` }, top, banner, view));
   startTimer();
   if (focused) document.getElementById(focused)?.focus();
+}
+
+/** The one thing to do right now, for every screen (clarity first: one short line). */
+function nowText() {
+  const g = S.game;
+  if (!g || !S.me) {
+    if (S.busy) return "Joining…";
+    return S.pin.length === 4 && !S.showPin ? "Type your name, then tap JOIN GAME." : "Type the 4-letter PIN from the big screen and your name.";
+  }
+  if (g.phase === "lobby") return "You're in! Look at the big screen: the host starts the round.";
+  if (!S.role || S.roleRound !== g.round) return "Sit tight: you play from the next round.";
+  if (g.phase === "clue") {
+    if (S.myClue) return `Done ✓ Wait for the others (${S.clues.length}/${S.players.length}). Keep your screen hidden!`;
+    return S.role.is_faker ? "Fake it: type ONE word that fits the category, then SEND." : "Type ONE word that hints at the secret word, then SEND.";
+  }
+  if (g.phase === "vote") {
+    if (S.myVote) return "Vote locked ✓ Wait for the reveal on the big screen.";
+    return S.role.is_faker ? "Tap someone to blame. Don't vote yourself out!" : "Tap the player you think is the FAKER.";
+  }
+  if (g.phase === "reveal") return "Look at the big screen for the reveal. Next round soon.";
+  return "";
 }
 
 function joinView() {
@@ -197,18 +228,25 @@ function joinView() {
   return form;
 }
 
+const isBot = (p) => !!p?.is_bot;
+/** Display name: bots get a 🤖 (unless their name already starts with one). */
+const label = (p) => (isBot(p) && !String(p.name).startsWith("🤖") ? `🤖 ${p.name}` : p.name);
+const botBadge = (p) => (isBot(p) ? h("span", { class: "score bot-badge", title: "AI player", text: "AI" }) : null);
+
 function playerChips(list) {
   return h("div", { class: "chips" }, list.map((p) => {
     const isMe = pid(p) === S.uid;
-    return h("span", { class: `chip${isMe ? " me" : ""}`, style: `--c:${p.color}` },
-      h("span", { class: "name", text: p.name + (isMe ? " (you)" : "") }));
+    return h("span", { class: `chip${isMe ? " me" : ""}${isBot(p) ? " bot" : ""}`, style: `--c:${p.color}` },
+      h("span", { class: "name", text: label(p) + (isMe ? " (you)" : "") }), botBadge(p));
   }));
 }
 
 /** Font size that makes a word fill the phone width (the secret word must be HUGE, #8). */
 function hugeSize(text) {
+  // measured: n letters at s vw take ≈ 0.68·n·s % of the card width → 110/n keeps it ≈ 75%
   const n = Math.max(3, [...text].length);
-  return `min(30vw, ${Math.floor(160 / n)}vw, 160px)`;
+  const nowrap = n <= 12 ? ";white-space:nowrap;word-break:keep-all" : "";
+  return `min(26vw, ${(110 / n).toFixed(1)}vw, 170px)${nowrap}`;
 }
 
 function lobbyView() {
@@ -216,14 +254,15 @@ function lobbyView() {
   return h("section", { class: "waiting", style: "display:grid;gap:18px" },
     h("div", { class: "card" },
       h("h2", { class: "card-title", text: "YOU'RE IN 🎉" }),
-      h("p", { class: "big", text: n < 3 ? `Waiting for players… (${n}/3 minimum)` : "Waiting for the host to start…" }),
-      playerChips(S.players)),
+      playerChips(S.players),
+      n < 3 ? h("p", { class: "muted solo-hint", style: "margin:14px 0 0" }, "Playing solo? The host can add ",
+        h("b", { text: "AI players 🤖" }), ".") : null),
     h("div", { class: "card card-dark how-to" },
       h("h2", { class: "card-title", text: "HOW TO PLAY" }),
       h("ol", { style: "margin:0;padding-left:1.3em;display:grid;gap:8px" },
         h("li", {}, "Everyone gets the same secret word, ", h("b", { text: "except one FAKER" }), "."),
         h("li", {}, "Type ", h("b", { text: "one word" }), " that proves you know it, without giving it away."),
-        h("li", {}, "Vote out the faker. The ", h("b", { text: "AI detective" }), " is guessing too."))));
+        h("li", {}, "Vote out the faker. 🤖 AI players and the ", h("b", { text: "AI detective" }), " are in on it too."))));
 }
 
 function timerEl() { return h("div", { class: "timer p-timer", style: "font-size:clamp(40px,14vw,72px)", "data-ends": S.game.phase_ends_at || "" }); }
@@ -266,13 +305,13 @@ function clueView() {
   if (S.myClue) {
     return h("section", { style: "display:grid;gap:16px" }, head, roleCard(),
       h("div", { class: "card card-dark" }, h("p", { class: "big" }, "Your clue: ", h("b", { text: S.myClue }), " ✓"),
-        h("p", { class: "muted", text: `${S.clues.length}/${S.players.length} clues in. Act natural.` })));
+        h("p", { class: "muted", text: "Act natural." })));
   }
   const input = h("input", { id: "p-clue", class: "input clue-input", maxlength: "24", placeholder: "One word", autocomplete: "off",
     autocapitalize: "off", spellcheck: "false", enterkeyhint: "send", required: true,
     oninput: (e) => { const v = e.target.value.replace(/\s+/g, ""); if (v !== e.target.value) e.target.value = v; S.draftClue = v; } });
   input.value = S.draftClue;
-  const form = h("form", { class: "dock clue-form", onsubmit: async (e) => {
+  const form = h("form", { class: "dock clue-form", style: r.is_faker ? "background:transparent" : null, onsubmit: async (e) => {
       e.preventDefault();
       const clue = input.value.replace(/\s+/g, "").slice(0, 24);
       if (!clue) return input.focus();
@@ -283,7 +322,6 @@ function clueView() {
     } },
     input, h("button", { class: "btn btn-primary", type: "submit", disabled: S.busy }, S.busy ? "…" : "Send"));
   return h("section", { style: "display:grid;gap:16px" }, head, roleCard(),
-    h("p", { class: "muted hint", text: r.is_faker ? "Give a clue vague enough to blend in." : "Prove you know it, without giving it away." }),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null, form);
 }
 
@@ -296,17 +334,17 @@ function voteView() {
     try { await call(vote(S.game.id, S.game.round, pid(p))); }
     catch (err) { S.myVote = null; S.error = /duplicate|23505/.test(errText(err)) ? "You already voted" : errText(err); draw(); }
   };
-  const who = picked ? S.players.find((p) => pid(p) === picked)?.name : null;
+  const who = picked ? label(S.players.find((p) => pid(p) === picked)) : null;
   // the list stays after voting (#8.5): the picked one is highlighted, clues stay readable while you wait
   return h("section", { class: "vote", style: "display:grid;gap:16px" },
     h("div", { style: "display:flex;justify-content:center" }, timerEl()),
     h("h2", { class: "card-title", style: "font-size:22px;text-align:center", text: S.role?.is_faker ? "BLAME SOMEONE 😈" : "WHO'S THE FAKER? 🕵️" }),
-    h("p", { class: "muted", style: "text-align:center", text: picked ? `You voted for ${who}. Waiting for the others…` : "Tap a player. You can't vote for yourself." }),
+    picked ? h("p", { class: "muted", style: "text-align:center", text: `You voted for ${who}.` }) : null,
     h("div", { class: "vote-list" }, others.map((p) => {
       const clue = S.clues.find((c) => c.user_id === pid(p))?.clue;
       return h("button", { class: `vote-btn${picked === pid(p) ? " selected" : ""}`, style: `--c:${p.color}`, type: "button",
         disabled: picked != null, onclick: () => pick(p) },
-        h("span", { class: "name", text: p.name }), clue ? h("span", { class: "clue-word", text: clue }) : null);
+        h("span", { class: "name", text: label(p) }), botBadge(p), clue ? h("span", { class: "clue-word", text: clue }) : null);
     })),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
 }
@@ -329,14 +367,28 @@ function resultView() {
       res.ai_suspect ? h("p", { class: "muted" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
         res.ai_correct ? ", and got it right." : ", and got it wrong.") : null),
     me ? h("p", { class: "big", text: `${me.score} pts${rank >= 0 ? ` · #${rank + 1} of ${res.scores.length}` : ""}` }) : null,
-    h("p", { class: "muted tiny", text: "Podium on the big screen 👀" }));
+    null);
 }
 
 /** Make the role unmistakable: the faker gets a long angry buzz + alien sound, innocents a short tap. */
 function announceRole(role, initial) {
   if (!role) return;
+  if (role.is_faker && !initial) fakerFlash();
   vibrate(role.is_faker ? [400, 120, 400, 120, 700] : [80]);
   if (!initial) role.is_faker ? sfx.faker() : sfx.pop();
+}
+/** Full-screen red "YOU ARE THE FAKER" for 2.5 s (tap to close), on top of everything. */
+function fakerFlash() {
+  document.querySelector(".faker-flash")?.remove();
+  const el = h("div", { class: "faker-flash", role: "alert",
+    style: "position:fixed;inset:0;z-index:200;display:grid;place-content:center;gap:2vh;text-align:center;padding:6vw;" +
+      "background:var(--red,#d92b1c);color:var(--paper,#f6ecd6);cursor:pointer;animation:pop .35s cubic-bezier(.3,1.6,.5,1) both",
+    onclick: () => el.remove() },
+    h("div", { style: "font:400 clamp(20px,6vw,32px) var(--display,inherit);letter-spacing:2px", text: "SHHH… YOU ARE THE" }),
+    h("div", { class: "word", style: `margin:0;color:inherit;text-shadow:5px 5px 0 var(--ink,#111);font-size:${hugeSize("FAKER")}`, text: "FAKER" }),
+    h("div", { style: "font-weight:900;font-size:clamp(18px,5vw,26px)", text: "Nobody told you the word. Blend in." }));
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2500);
 }
 function vibrate(p) { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(p); } catch { /* unsupported */ } }
 
