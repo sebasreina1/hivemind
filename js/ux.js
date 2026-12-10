@@ -127,4 +127,4 @@ if (PRESENT) {
   });
 }
 
-addEventListener("ux:timesup", () => toast("⏰ time's up! buzz now or forever hold your peace", { ms: 3000 }));
+addEventListener("ux:timesup", () => toast("⏰ time's up! answers locked", { ms: 3000 }));
