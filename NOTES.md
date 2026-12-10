@@ -80,3 +80,35 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - **Bug encontrado y arreglado**: este proyecto no da privilegios automáticos a `service_role` (solo `Dxtm`), así que `embed` devolvía 404 "answer not found". Nueva migración `20261210020000_service_role_grants.sql` (SELECT en rounds/answers, UPDATE solo de `embedding`). Backend: tenlo en cuenta en cualquier tabla nueva.
 - Prueba E2E por API (2 usuarios anónimos): ronda ✔, respuestas ✔, embed ~0,8 s ✔, `round_results` ✔, `hall_of_fame` ✔; trampa de embedding → 403 ✔; embed de respuesta ajena → 403 ✔. Datos de prueba borrados.
 - Falta: prueba en navegador con 2 ventanas (Realtime/Presence) y URL pública para el QR.
+
+### Prueba real contra svycyyhtbstdkomtnvgm (conexiones y seguridad)
+Test E2E con supabase-js (3 jugadores anónimos) en el scratchpad. Resultados hasta ahora:
+- ✅ Login anónimo; un cliente sin sesión no lee nada (`permission denied for table rounds`).
+- ✅ El rate limit de rondas funciona (otro miembro del equipo estaba creando rondas a la vez y bloqueó las mías: comportamiento esperado).
+- ❌→✅ **Canal privado `hive`**: falla con `Unauthorized: You do not have permissions to read from this Channel topic: hive` si no se llama a `setAuth`. Las políticas y los grants están bien (comprobado con `db query --read-only`). Causa: el socket se une con la anon key antes de que llegue el JWT del usuario. Con `await sb.realtime.setAuth()` antes de `subscribe()` → SUBSCRIBED.
+- ⚠️ **Rate limit de login anónimo (429 `over_request_rate_limit`)**: el default es ~30/hora por IP. En la demo toda la sala comparte la IP del Wi-Fi, así que el ~30.º jugador no entra. Mis pruebas lo agotaron temporalmente.
+
+### Peticiones al líder (urgentes para la demo)
+- [ ] **Dashboard → Authentication → Rate Limits → anonymous sign-ins: subir a ~300/hora.** Es config remota, así que no la toco yo. Hasta entonces el login anónimo puede devolver 429 a todos desde esta IP.
+- [ ] `js/main.js`, al activar el canal privado: `await sb.realtime.setAuth();` justo después de `signInAnonymously()`/recuperar sesión y antes de `sb.channel("hive", { config: { private: true, … } })`. Sin esto, el join falla.
+- [ ] Mostrar el 429 al unirse con un mensaje amable ("demasiados jugadores entrando, reintenta en un momento") en vez del texto crudo.
+## 2026-12-10 — DESIGN live test (feat/design)
+- Tested against the live backend with Playwright + Chrome: 3 isolated sessions (1600 desktop, 390 phone, 1280 laptop) + presenter `?present=1` at 1920. Round → answers → embed → king/weird all render on every client. No JS errors; the only 404 is `/favicon.ico`.
+- Fixed in css: arena sized with container queries (it overlapped the composer at 1280×800). Phone header no longer fights UX's ≤480 rules. Answers wrap instead of being cut on phones. Weirdo wraps on desktop. Core caption sits under the bubbles. King/weird stay bigger in presenter mode. The empty `#ux-toast` no longer peeks out at the top.
+- NOTE for UX: `html body #arena` in my CSS now beats your `#arena` widths (presenter + ≤480), because `min(100cqw,100cqh)` fits the real free space. Delete your arena widths if you like.
+- Request → UX (index.html): add `<link rel="icon" href="assets/favicon.svg" />` (hex-bee favicon is in assets/).
+- Request → Architect (js/main.js): clamp bubble positions to about 8–92% so the 👽 near the rim isn't half off-screen on phones (with `translate(-50%)` its left half overflows).
+- Heads-up → Backend: a 4th fresh session got "Request rate limit reached" on anonymous sign-in. With a room full of phones that will hit hard. Raise the Auth rate limit for anonymous sign-ins in the dashboard.
+## 2026-12-10 — UX: live test against svycyyhtbstdkomtnvgm (feat/ux)
+Test: `npx serve .` + 3 separate headless Chromes over CDP (desk 1280px, phone 390px emulated, `?present=1`); separate profiles = separate anonymous sessions, like incognito. Script: `/private/tmp/claude-501/s/871468365092/scratchpad/e2e/e2e.mjs` (run with `node e2e.mjs http://localhost:5173/ <outdir>`; `DIRS=a,b,c` reuses profiles so it does not create new users).
+**Works**: join, answer → embed → bubbles with %, 👑/👽, sync, awards, toasts "reading your mind…" → "you landed 90% like the hive", presenter outside presence, 30s countdown + lock at 0 (lead's hook), no JS errors.
+**Fixed in my files**: phone (👽 bubble off-screen, prompt squeezed by Design's 800px rules), presenter (countdown on top of "New round", QR on top of players), countdown that started even if the INSERT was rejected (409/400 rate limit), "reading your mind" toast that did not go away.
+
+### 🔴 BLOCKING for the lead / backend
+1. **Realtime does not deliver `rounds` INSERTs.** The WS frames show `answers` INSERT/UPDATE arriving, but no `postgres_changes` event for `rounds` at any client (phx_reply does confirm the binding). Effect: only whoever creates the round sees the new question; the rest stay on the old one until they reload. Check in SQL: `select * from pg_publication_tables where pubname = 'supabase_realtime';` (`rounds` must be there).
+   **Robust fix in main.js** (works even if the publication fails; broadcast does work), exact lines:
+   - in `newRound()`, after `if (error) return status(error.message);`: `channel?.send({ type: "broadcast", event: "round", payload: data });`
+   - in `start()`, in the chain after `attachChaos(channel)`: `.on("broadcast", { event: "round" }, ({ payload }) => setRound(payload))`
+   (`setRound` already ignores older rounds and duplicates.)
+2. **Auth 429 on `/auth/v1/signup`**: the per-IP limit on anonymous sign-ins (default 30/h) ran out with my tests. **At the demo, every phone on the venue Wi-Fi shares one IP.** Raise it in Dashboard → Authentication → Rate limits → "Anonymous users" (e.g. 1000/h), or `[auth.rate_limit] anonymous_users = 1000` in config.toml + push.
+3. Minor: `embed` takes >9 s to place the first answer (cold start?). The "reading your mind…" toast covers it for up to 15 s. Note: the countdown starts on each client when it SEES the round change; with fix 1 that is the same moment for everyone.

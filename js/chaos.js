@@ -34,7 +34,6 @@ export function attachChaos(channel) {
   return channel
     .on("broadcast", { event: "cursor" }, ({ payload }) => drawCursor(payload))
     .on("broadcast", { event: "react" }, ({ payload }) => burst(payload.emoji))
-    .on("broadcast", { event: "countdown" }, ({ payload }) => runCountdown(payload))
     .on("presence", { event: "leave" }, ({ key }) => removeCursor(key));
 }
 
@@ -170,25 +169,20 @@ if (arenaEl) new MutationObserver((muts) => {
 }).observe(arenaEl, { childList: true });
 addEventListener("ux:verdict", ({ detail }) => (detail.kind === "king" ? sfx.crown() : detail.kind === "weird" ? sfx.alien() : null));
 
-// ---------- 30-second round countdown, synced over Realtime Broadcast ----------
+// ---------- 30-second round countdown, started by the Realtime rounds INSERT every client receives ----------
 const ROUND_MS = 30_000;
 const cdEl = document.getElementById("countdown");
 let cd = null;            // { label, end, timer }
-let startedAt = 0;        // I just clicked "new round"
-
-["new-round", "custom-round"].forEach((id) =>
-  document.getElementById(id)?.addEventListener("click", () => { startedAt = Date.now(); }));
-
-// main.js re-renders the prompt on a new round; ux.js turns that into ux:round
-addEventListener("ux:round", ({ detail: { label } }) => {
-  if (startedAt && Date.now() - startedAt < 20_000) {
-    startedAt = 0;
-    getChannel()?.send({ type: "broadcast", event: "countdown", payload: { label, ms: ROUND_MS } });
-    runCountdown({ label, ms: ROUND_MS });
-  } else if (cd && cd.label !== label) stopCountdown();
+// main.js re-renders the prompt when the rounds INSERT arrives over Realtime (every client gets it at the same
+// moment; a rejected insert never fires); ux.js turns that into ux:round. The round already on screen when
+// you join gets no countdown. Do NOT add a second postgres_changes binding on "rounds" to this channel:
+// identical bindings on one channel make Realtime deliver the event to only one of them.
+addEventListener("ux:round", ({ detail: { label, initial } }) => {
+  if (!initial) runCountdown({ label, ms: ROUND_MS });
+  else stopCountdown();
 });
 
-/** Remaining ms is sent (not an absolute time) so clock skew between phones does not matter. */
+/** Counts from when this client heard about the round (not created_at), so clock skew between phones does not matter. */
 function runCountdown({ label, ms }) {
   stopCountdown();
   cd = { label, end: performance.now() + Math.min(ms, ROUND_MS), last: null };

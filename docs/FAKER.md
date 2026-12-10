@@ -1,0 +1,94 @@
+# FAKER: the architecture contract (source of truth)
+
+> One of you doesn't know the secret word. Give a one-word clue, blend in, and catch the faker.
+> The AI detective knows the word: it measures how close each clue is to the word (embeddings) and
+> accuses the clue that is furthest away.
+
+This pivot replaces HIVEMIND. It reuses the stack: Anonymous Auth, Realtime, the Edge Function with gte-small, RLS and CI/CD.
+Lobby-style flow (host screen + phones). Do NOT copy any existing brand's look: no purple/white quiz-show
+palette, no shape-and-color answer buttons.
+
+## Screens
+
+| Who | URL | Screen sequence |
+|---|---|---|
+| Host (projector) | `/?host` | Create game → **LOBBY: big QR + 4-letter PIN + players joining** → CLUE (timer, who submitted) → VOTE (all clues shown, timer) → REVEAL (faker unmasked, AI's accusation, votes, **animated podium**) → Next round |
+| Player (phone) | `/?pin=ABCD` (the QR) or `/` → enter PIN | Name → Waiting room → CLUE: your word (or "YOU ARE THE FAKER", plus the category) + one-word input → VOTE: tap a player → Result (caught / fooled, +points) |
+
+The host drives the phases. Timers live on the host screen, which calls the RPC when they reach 0. Phones only react to `games` changes.
+
+## Data (migration `20261210040000_faker.sql`, owned by BACKEND)
+
+```
+word_bank(id, word, category, embedding vector(384) null)   -- no client access at all
+games(id, pin text unique (4 uppercase letters), host_id uuid, phase text check in ('lobby','clue','vote','reveal'),
+      round int default 0, word_id bigint null (hidden: word_bank is unreadable), phase_ends_at timestamptz null,
+      last_result jsonb null, created_at)
+players(id, game_id, user_id default auth.uid(), name (1..16), color (#hex6), score int default 0, joined_at,
+        unique(game_id,user_id))
+roles(game_id, round, user_id, is_faker bool, primary key(game_id, round, user_id))   -- each user reads ONLY their own row
+clues(id, game_id, round, user_id default auth.uid(), clue text (1..24, one word: no spaces), similarity float null,
+      created_at, unique(game_id, round, user_id))
+votes(game_id, round, voter_id default auth.uid(), suspect_id uuid, primary key(game_id, round, voter_id))
+```
+
+RLS: games, players and clues are readable by authenticated users (clue.similarity is only filled in, never secret).
+votes: each user reads only their own (the totals come in last_result). roles: own row only. word_bank: nothing.
+Realtime publication: games, players, clues, votes.
+
+## RPCs (security definer, `set search_path = public, extensions`, check `auth.uid()`)
+
+| RPC | Who | Does | Returns |
+|---|---|---|---|
+| `create_game()` | anyone | new game with a unique random PIN; the caller is host_id | games row |
+| `join_game(p_pin text, p_name text, p_color text)` | anyone | upsert into players (only while phase = 'lobby', or later as a spectator who still gets a role next round) | players row + `game_id` |
+| `start_round(p_game bigint)` | host | requires ≥3 players; round += 1; random word from word_bank (not used in this game); random faker; inserts roles; phase = 'clue', phase_ends_at = now() + 45s | games row |
+| `my_role(p_game bigint)` | player | for the current round | `{round, is_faker, word (null when faker), category}` |
+| `start_vote(p_game bigint)` | host | phase = 'vote', phase_ends_at = now() + 30s | games row |
+| `reveal(p_game bigint)` | host | computes the result, adds the scores, phase = 'reveal', saves last_result | last_result |
+
+`last_result` jsonb:
+```
+{ round, word, category,
+  faker: {user_id, name, color},
+  caught: bool,                         -- the faker had strictly the most votes
+  ai_suspect: {user_id, name} | null,   -- clue with the LOWEST similarity to the word
+  ai_correct: bool,
+  clues: [{user_id, name, color, clue, similarity, votes}],   -- ordered by similarity desc
+  scores: [{user_id, name, color, score, delta}]              -- ordered by score desc
+}
+```
+Scoring: each innocent player who voted for the faker gets +100. The faker gets +200 if not caught, and +100 more if the AI accuses someone else.
+
+## Edge Function `clue` (owned by BACKEND)
+`POST {clue_id}` with the player's JWT. Checks that the clue belongs to the caller. If the game's word has no embedding yet, it computes
+and stores it. Then it embeds the clue and saves `clues.similarity` (cosine; both vectors are normalized, so it is a dot product).
+Idempotent: if similarity is already set, it returns `{ok, cached:true}`.
+
+## Frontend (no build, ES modules)
+
+| File | Owner | Contents |
+|---|---|---|
+| `index.html` | DESIGN | Shell: `#screen` (where views render), fonts, CSS/JS libraries |
+| `css/style.css` | DESIGN | Game UI kit (big buttons, cards, PIN, podium, timer), projector + phone layouts |
+| `js/api.js` | ARCHITECT | Supabase client, signIn, RPC wrappers, `watchGame(gameId, handlers)` |
+| `js/app.js` | ARCHITECT | Router: `?host` → host.js; otherwise → player.js |
+| `js/host.js` | ARCHITECT | Host screens + timers + auto-advance |
+| `js/player.js` | UX | Phone screens |
+| `js/fx.js` | UX | QR (library), confetti (canvas-confetti), sounds (reused from chaos.js), podium animation |
+
+`js/api.js` API (stable, use it as is):
+```js
+export const sb;                                   // supabase client
+export async function ensureSession()              // anonymous sign-in, reused
+export const rpc = { createGame, joinGame(pin,name,color), startRound(id), myRole(id), startVote(id), reveal(id) };
+export async function submitClue(gameId, round, clue)   // insert + invoke 'clue'; returns {error?}
+export async function vote(gameId, round, suspectId)
+export async function loadPlayers(gameId), loadClues(gameId, round)
+export function watchGame(gameId, { onGame, onPlayers, onClues, onVotes, onPresence })  // returns channel
+```
+Views receive `(root, ctx)` and re-render on every event. Use `textContent` for user text (never innerHTML with data).
+
+## Third-party code
+Permissive licenses only (MIT/ISC/Apache-2.0/CC0). Load from cdn.jsdelivr.net with a pinned version. Credit each one in
+`README.md` → "Credits". Candidates: canvas-confetti (ISC), qrcode-generator (MIT), Kenney UI assets (CC0).

@@ -1,4 +1,6 @@
-# HIVEMIND — hackathon (tema: "algo divertido / loco", 90 min)
+# FAKER (antes HIVEMIND): hackathon con el tema "algo divertido / loco"
+
+**PIVOTE 18:15: el contrato vigente es `docs/FAKER.md`. Lo de HIVEMIND de abajo es histórico.**
 
 Memoria: `~/Documents/ChatGPT/Brain/Personal/hackathon/CONTEXT.md`. Traspasos en `NOTES.md`.
 
@@ -22,11 +24,11 @@ Cada agente trabaja en su propio worktree (nunca en `~/Code/projects/hackathon`,
 
 | Agente | Rol | Worktree / rama | Archivos propios |
 |---|---|---|---|
-| Líder (sesión principal) | Jefe de arquitectura: mantener todo funcionando, integrar, CI/CD | `~/Code/projects/hackathon` · `main` | `js/main.js`, `AGENTS.md`, `README.md`, `.github/`, `supabase/config.toml` |
-| Diseño | Identidad visual, arena, animaciones CSS | `~/Code/projects/hackathon-wt/design` · `feat/design` | `css/style.css`, `assets/` |
-| QA y pitch | Pruebas reales, issues de bugs, guion y checklist de la demo | `~/Code/projects/hackathon-wt/qa` · `feat/qa` | `docs/TEST.md`, `docs/PITCH.md`, `docs/DEMO.md`, `scripts/` |
-| UX | Flujos, móvil, modo presentador, feedback, sonido, cuenta atrás | `~/Code/projects/hackathon-wt/ux` · `feat/ux` | `index.html`, `js/chaos.js`, nuevos `js/ux*.js` |
-| Conexiones y seguridad | Supabase, RLS, Edge Function, Realtime, secretos, despliegue | `~/Code/projects/hackathon-wt/backend` · `feat/backend` | `supabase/migrations/` (solo archivos NUEVOS), `supabase/functions/`, `config.example.js`, `docs/SECURITY.md` |
+| Líder (sesión principal) | Arquitectura, integración, CI/CD | `~/Code/projects/hackathon` · `main` | `js/api.js`, `js/app.js`, `js/host.js`, `docs/FAKER.md`, `AGENTS.md`, `README.md`, `.github/` |
+| Diseño | Kit de UI de juego, pantallas del proyector y del móvil | `hackathon-wt/design` · `feat/design` | `index.html`, `css/style.css`, `assets/` |
+| UX | Pantallas del jugador y efectos | `hackathon-wt/ux` · `feat/ux` | `js/player.js`, `js/fx.js` |
+| Conexiones y seguridad | Esquema, RPCs, RLS y Edge Function `clue` | `hackathon-wt/backend` · `feat/backend` | `supabase/**`, `docs/SECURITY.md` |
+| QA y pitch | Pruebas, issues, pitch y demo | `hackathon-wt/qa` · `feat/qa` | `docs/TEST.md`, `docs/PITCH.md`, `docs/DEMO.md`, `scripts/` |
 
 - Para cambiar un archivo ajeno, se deja una petición en `NOTES.md` (sección del dueño); no se edita directamente. Los cambios en `js/main.js` los pide al líder quien los necesite.
 - Antes de cada commit: `for f in js/*.js; do node --check --input-type=module < "$f"; done`.
