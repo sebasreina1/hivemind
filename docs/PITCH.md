@@ -28,6 +28,9 @@ Setup before you speak: projector on `/?host` with the game created. The **lobby
 **1:50 — How (10 s) + close**
 > "All on Supabase: **Anonymous Auth**, so you joined with a PIN and no sign-up; **Realtime** for the lobby, the phases and the votes on every phone; an **Edge Function** running the gte-small embedding model, with no external AI key; **pgvector** for the similarity; and **Row Level Security** plus a hidden word bank, so you can't read the word from the dev tools. Each phone only ever sees its own role. FAKER: you can fool your friends, but can you fool the vectors?"
 
+## Backup: solo vs the AI
+If the room won't join (Wi-Fi, shy judges), play alone from your phone: press **+ AI player** once and **Start (AI fills the table)**. 🤖 Byte and 🤖 Sprocket give their own clues (picked by embeddings) and vote. One of them may be the faker. Line: *"Even the AI players are just vectors: the innocent bot picks the word closest to the secret, and the faker bot only knows the category."*
+
 ## 5 words for the demo
 The host **can't pick the word**: `start_round` draws one at random from the 60-word bank (6 categories × 10). All 5 below are in the bank, so if one comes up, the presenter has a ready example to show the room after the reveal. Rehearse one round per category so you have an example for any draw.
 
