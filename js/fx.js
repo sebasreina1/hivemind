@@ -101,8 +101,10 @@ export function podium(el, scores = [], { stepMs = 1100 } = {}) {
     }
     el.append(col);
   }
-  if (!el.style.height) el.style.minHeight = "260px";
   el.style.display = "flex"; el.style.alignItems = "stretch"; el.style.gap = "12px";
+  // bar heights are % of the podium: give it a real height unless the stylesheet already does
+  if (el.clientHeight < 160) el.style.height = "min(42vh, 340px)";
+  if (el.clientWidth > 760 && !getComputedStyle(el).maxWidth.endsWith("px")) { el.style.maxWidth = "720px"; el.style.marginInline = "auto"; }
 
   return new Promise((resolve) => {
     const reveal = (rank) => {

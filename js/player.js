@@ -83,7 +83,11 @@ async function joinFlow(pin, name, color, silent) {
     const check = async () => {
       try {
         const g = await getGame(gameId);
-        if (g.phase !== S.game?.phase || g.round !== S.game?.round) onGame(g);
+        if (g.phase !== S.game?.phase || g.round !== S.game?.round) return onGame(g);
+        if (g.phase === "lobby") {                       // nothing else changes in the lobby: refresh the roster
+          const list = await loadPlayers(gameId);
+          if (list.length !== S.players.length) { S.players = list; syncMe(); draw(); }
+        }
       } catch { /* offline for a moment: next tick */ }
     };
     S.poll = setInterval(check, 2500);
