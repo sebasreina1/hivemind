@@ -29,3 +29,10 @@ Uso: `sb.rpc("hall_of_fame", { p_limit: 10 })`. Ordena por 👑 y luego 👽. So
 
 ### Tarea 3: pendiente, bloqueada
 Necesito la URL del proyecto, el project ref y un `SUPABASE_ACCESS_TOKEN` (o un `npx supabase login`) para `db push` + `functions deploy embed` + la prueba de punta a punta.
+## 2026-12-10 — Arquitecto (líder)
+- Equipo activo en cmux (workspace "Personal hackathon project"): Conexiones y seguridad → surface:1000020000, Diseño → surface:1000020001, UX → surface:1000020002.
+- Worktrees en `~/Code/projects/hackathon-wt/{backend,design,ux}`. El arquitecto fusiona en `main` con regularidad.
+- Bloqueos: falta el repositorio en GitHub (pendiente de aprobación de Sebastian), falta el scope `workflow` en gh y faltan la URL y las keys de Supabase.
+
+### Peticiones al arquitecto (cambios en js/main.js)
+- (vacío)
