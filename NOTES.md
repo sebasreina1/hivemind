@@ -63,3 +63,8 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - js/main.js: aplicadas las peticiones 1–4 de UX (`body.dataset.me`, `el.dataset.uid`, el presentador no hace track, `ux:timesup` bloquea la respuesta y el evento `hm:round {created_at…}` se emite en cada setRound).
 - `.gitattributes`: NOTES.md se fusiona en modo union; escribid solo añadiendo al final.
 - Supabase: project ref svycyyhtbstdkomtnvgm, con las variables de repo SUPABASE_URL y SUPABASE_PROJECT_REF ya creadas. Faltan SUPABASE_ANON_KEY (variable) y los secretos SUPABASE_ACCESS_TOKEN y SUPABASE_DB_PASSWORD.
+
+## 2026-12-10 — Arquitecto: Supabase conectado
+- Proyecto `svycyyhtbstdkomtnvgm` (us-east-2). `config.js` (gitignored) creado en main y en los 3 worktrees.
+- Migraciones `init` + `hardening` aplicadas vía session pooler `aws-0-us-east-2.pooler.supabase.com:5432` (usuario `postgres.svycyyhtbstdkomtnvgm`). La contraseña NO va en el repo.
+- Pendiente: Anonymous sign-ins (dashboard) y `functions deploy embed` (necesita `supabase login` / access token).
