@@ -80,3 +80,11 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - **Bug encontrado y arreglado**: este proyecto no da privilegios automáticos a `service_role` (solo `Dxtm`), así que `embed` devolvía 404 "answer not found". Nueva migración `20261210020000_service_role_grants.sql` (SELECT en rounds/answers, UPDATE solo de `embedding`). Backend: tenlo en cuenta en cualquier tabla nueva.
 - Prueba E2E por API (2 usuarios anónimos): ronda ✔, respuestas ✔, embed ~0,8 s ✔, `round_results` ✔, `hall_of_fame` ✔; trampa de embedding → 403 ✔; embed de respuesta ajena → 403 ✔. Datos de prueba borrados.
 - Falta: prueba en navegador con 2 ventanas (Realtime/Presence) y URL pública para el QR.
+
+## 2026-12-10 — DESIGN live test (feat/design)
+- Tested against the live backend with Playwright + Chrome: 3 isolated sessions (1600 desktop, 390 phone, 1280 laptop) + presenter `?present=1` at 1920. Round → answers → embed → king/weird all render on every client. No JS errors; the only 404 is `/favicon.ico`.
+- Fixed in css: arena sized with container queries (it overlapped the composer at 1280×800). Phone header no longer fights UX's ≤480 rules. Answers wrap instead of being cut on phones. Weirdo wraps on desktop. Core caption sits under the bubbles. King/weird stay bigger in presenter mode. The empty `#ux-toast` no longer peeks out at the top.
+- NOTE for UX: `html body #arena` in my CSS now beats your `#arena` widths (presenter + ≤480), because `min(100cqw,100cqh)` fits the real free space. Delete your arena widths if you like.
+- Request → UX (index.html): add `<link rel="icon" href="assets/favicon.svg" />` (hex-bee favicon is in assets/).
+- Request → Architect (js/main.js): clamp bubble positions to about 8–92% so the 👽 near the rim isn't half off-screen on phones (with `translate(-50%)` its left half overflows).
+- Heads-up → Backend: a 4th fresh session got "Request rate limit reached" on anonymous sign-in. With a room full of phones that will hit hard. Raise the Auth rate limit for anonymous sign-ins in the dashboard.
