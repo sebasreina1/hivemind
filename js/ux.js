@@ -91,3 +91,38 @@ new MutationObserver(() => {
   if (wasSet) toast("🎲 new question!", { ms: 1800 });
   dispatchEvent(new CustomEvent("ux:round", { detail: { label } }));
 }).observe($("#prompt"), { childList: true, subtree: true, characterData: true });
+
+// ---------- presenter mode (?present=1) ----------
+/** The URL players should open: this page without presenter params. */
+export function joinUrl() {
+  const u = new URL(location.href);
+  u.searchParams.delete("present");
+  u.hash = "";
+  return u.toString();
+}
+
+if (PRESENT) {
+  document.body.classList.add("present");
+  const url = joinUrl();
+  const box = document.createElement("div");
+  box.id = "ux-bigqr";
+  const img = new Image();
+  img.alt = "Scan to join";
+  img.src = "https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=0&data=" + encodeURIComponent(url);
+  const cap = document.createElement("div");
+  cap.innerHTML = "<b>Scan to play</b>";
+  const link = document.createElement("small");
+  link.textContent = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  cap.append(link);
+  box.append(img, cap);
+  document.body.append(box);
+
+  // the screen joins by itself so nobody has to type on the projector laptop
+  const name = $("#name");
+  if (!name.value) name.value = "🖥️ Big Screen";
+  setTimeout(() => $("#join-form").requestSubmit(), 50);
+  // Q toggles the big QR (hide it once everybody is in)
+  addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() === "q" && document.activeElement?.tagName !== "INPUT") box.hidden = !box.hidden;
+  });
+}

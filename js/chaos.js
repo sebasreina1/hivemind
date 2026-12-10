@@ -85,10 +85,16 @@ export function meld(statusFn) {
   setTimeout(() => document.body.classList.remove("meld"), 2200);
 }
 
+function joinUrl() {
+  const u = new URL(location.href);
+  u.searchParams.delete("present"); u.hash = "";
+  return u.toString();
+}
+
 function renderQR() {
   if (/localhost|127\.0\.0\.1/.test(location.hostname)) return;
   const img = new Image();
   img.alt = "Scan to join";
-  img.src = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + encodeURIComponent(location.href);
+  img.src = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + encodeURIComponent(joinUrl());
   document.querySelector("#qr").append(Object.assign(document.createElement("h3"), { textContent: "Scan to join" }), img);
 }

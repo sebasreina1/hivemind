@@ -25,6 +25,31 @@
   body.countdown-hot #countdown { color: var(--hot); }
   body.times-up #countdown { color: var(--mute); }
 
+  /* presenter mode: ?present=1 */
+  body.present #composer, body.present #status, body.present #reactions, body.present #qr,
+  body.present #custom-round, body.present #hive-toggle { display: none !important; }
+  body.present section:has(#reactions) { display: none; }
+  body.present #app { grid-template-columns: 1fr 340px; }
+  body.present main { grid-template-rows: auto minmax(0, 1fr); padding: 28px 36px; }
+  body.present #prompt { font-size: clamp(36px, 4.6vw, 76px); letter-spacing: -1px; }
+  body.present .logo { font-size: 30px; }
+  body.present #arena { width: min(100%, calc(100vh - 190px)); }
+  body.present .bubble { font-size: 20px; max-width: 320px; padding: 9px 16px; }
+  body.present .bubble .who { font-size: 15px; }
+  body.present #sync-num { font-size: 72px; }
+  body.present #players li, body.present #awards div { font-size: 18px; }
+  body.present #ux-tools { top: 16px; bottom: auto; right: 360px; }
+  body.present #countdown { font-size: 56px; }
+  body.present .cursor { opacity: .7; }
+  #ux-bigqr { display: none; }
+  body.present.in-app #ux-bigqr:not([hidden]) { display: grid; position: fixed; right: 24px; bottom: 24px; z-index: 56;
+    gap: 10px; justify-items: center; background: var(--panel); border: 2px solid var(--honey); border-radius: 22px;
+    padding: 18px; width: 300px; text-align: center; }
+  #ux-bigqr img { width: 100%; aspect-ratio: 1; background: #fff; padding: 12px; border-radius: 12px; }
+  #ux-bigqr b { display: block; font-size: 26px; color: var(--honey); }
+  #ux-bigqr small { color: var(--mute); font-size: 14px; word-break: break-all; }
+  body.present aside { padding-bottom: 360px; }
+
   @media (max-width: 480px) {
     html, body { overflow: hidden; height: 100%; }
     #app { display: block; height: 100dvh; }
