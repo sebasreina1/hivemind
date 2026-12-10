@@ -4,6 +4,16 @@ Scripts (FAKER): `bash scripts/e2e-api.sh` (API + security, cached sessions) and
 
 ## FAKER (current), 2026-12-10
 
+### Re-test after #6/#7/#8 fixes (main = deployed, host.js 39abbf3d)
+| Issue | Result | |
+|---|---|---|
+| #6 secret word as clue | ✅ closed | rejected on the server (P0001, incl. UPPERCASE+plural); phone shows "No saying the word! 🤫" and you can retry |
+| #7 AI similarity bars | ❌ open | values fixed (100/100/12 %, suspect row marked), but `.sim-bar` is 1663×**0** px: invisible |
+| #8 visual pass | ❌ open | ✅ lobby PIN fits, phone header spaced, vote list stays · ❌ reveal names 30 px, no CAUGHT stamp on host, podium starts at y=906 |
+API `e2e-api.sh`: all passed (now 41 checks with #6). Browser `e2e-faker.mjs`: 29/32 local and deployed; the 3 failures are #7/#8.
+Gotcha: GitHub Pages sends `cache-control: max-age=600`, so a browser can run 10-minute-old JS after a deploy (DEMO.md: hard reload).
+
+
 ### API: `scripts/e2e-api.sh` → 39/39 ✅
 | Area | Checks |
 |---|---|
