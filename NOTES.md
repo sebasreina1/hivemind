@@ -139,3 +139,25 @@ Errores útiles: `P0001` (regla del juego, el `message` sirve para mostrarlo), `
 - Los votos son privados por RLS (contrato): el host **no** recibe por Realtime los votos de otros jugadores; solo ve los totales en `last_result`. Si quieres "X ha votado" en el host, dímelo y abro un `has_voted` sin revelar a quién se votó.
 - Columna extra `games.used_words bigint[]` (no se repiten palabras en una partida). No hace falta usarla.
 - Las RPCs son `security definer` en `public`, según el contrato, y comprueban `auth.uid()` y el host dentro.
+## 2026-12-10 — DESIGN: FAKER UI kit (feat/design)
+- `index.html`: shell only. Bungee + Rubik, `css/style.css`, canvas-confetti@1.9.3 and qrcode-generator@1.4.4 (jsdelivr, pinned, `defer`, so they are globals `confetti` / `qrcode` by the time the module runs), `<main id="screen">`, `config.js`, `js/app.js`. Favicon: `assets/favicon.svg`.
+- **Live reference: `/assets/kit.html`** (`#lobby`, `#vote`, `#reveal`, `#phone-clue`, `#phone-faker`, `#phone-vote`, default = all components). Copy the markup from there.
+- Look: case-file noir. Green felt table, cream paper cards, ink hard shadows, evidence-red, mustard. No purple, no quiz-show shapes. No third-party assets (Kenney not used → nothing to credit).
+- **HOST: `document.body.classList.add("host")`.** That turns on projector sizes (vw/vh) and a fixed 100dvh screen with no scroll. Phone is the default (max 560px column).
+- Player colours: set `style="--c:#hex"` on `.chip`, `.clue`, `.vote-btn`, `.podium-step`.
+
+Classes:
+- Layout: `.stack` `.row` `.between` `.center` `.grow` `.spacer` `.split` (2 columns) `.topbar`; host lobby `.lobby` > `.join-box` + `.roster`; `.count`
+- Type: `.logo` `.logo-xl` `.h1` `.h2` `.kicker` (tilted label) `.muted` `.big` `.tiny`
+- Buttons: `.btn` + `.btn-primary` | `.btn-danger` | `.btn-go` | `.btn-ghost`; sizes `.btn-big` `.btn-block` `.btn-icon`; `:disabled` looks pressed
+- Inputs: `.input`, `.input-pin` (4 big letters); **`.dock`** = sticky bottom bar for input + button (the phone's always-visible input)
+- Cards: `.card`, `.card-dark`, `.card-title`, `.card.tab` + `data-tab="ROUND 3"`, `.tilt-l` / `.tilt-r`; secret word `.word` + `.category`; **`.card.faker-card`** = "YOU ARE THE FAKER"
+- Lobby: `.pin` (text, or one `<span>` per letter = paper tiles), `.pin-label`, `.qr` (put the img/svg/canvas inside), `.url`
+- Timer: `.timer` (+ `.hot` = red throb); `.timer-bar` with `<i>` and `style="--p:0..1"` (+ `.hot`)
+- Players: `.chips` > `.chip` [`.me` `.done` ✓ `.waiting` `.out`] > `.name` + `.score`; `.delta` (+100 float-up, `.neg`)
+- Clues: `.clues` > `.clue` > `.who` `.text` `.votes` (red badge, hidden when empty) `.sim` > `<i>` with `--s:0..1`; `.clue.is-faker`, `.clue.hidden-clue`
+- Vote (phone): `.vote-list` > `button.vote-btn` (+ `.selected`) > `.clue-word`
+- Podium: `.podium` > `.podium-step.p1|.p2|.p3` > `.podium-name` + `.podium-score` (any DOM order; steps rise 3→2→1, 👑 on 1st)
+- Stamp: `<div class="stamp show">FAKER!</div>`: slams in, fades after 2.6s; `.stay` keeps it; `.fooled` = green; `.inline` = in-flow (phone result)
+- Spotlight: `<div class="spotlight show" style="--x:60%;--y:40%">` darkens everything but a circle that closes in on x,y; `.accused` on the suspect element lifts it and labels it "🔍 AI SUSPECT" (`data-label` to change the text)
+- Feedback: `.banner` (`.good` / `.bad`), `.toast` (+ `.show`), `.error` (hidden when empty), `.waiting-dots`, `.pulse`, `.shake`
