@@ -80,3 +80,15 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - **Bug encontrado y arreglado**: este proyecto no da privilegios automáticos a `service_role` (solo `Dxtm`), así que `embed` devolvía 404 "answer not found". Nueva migración `20261210020000_service_role_grants.sql` (SELECT en rounds/answers, UPDATE solo de `embedding`). Backend: tenlo en cuenta en cualquier tabla nueva.
 - Prueba E2E por API (2 usuarios anónimos): ronda ✔, respuestas ✔, embed ~0,8 s ✔, `round_results` ✔, `hall_of_fame` ✔; trampa de embedding → 403 ✔; embed de respuesta ajena → 403 ✔. Datos de prueba borrados.
 - Falta: prueba en navegador con 2 ventanas (Realtime/Presence) y URL pública para el QR.
+
+### Prueba real contra svycyyhtbstdkomtnvgm (conexiones y seguridad)
+Test E2E con supabase-js (3 jugadores anónimos) en el scratchpad. Resultados hasta ahora:
+- ✅ Login anónimo; un cliente sin sesión no lee nada (`permission denied for table rounds`).
+- ✅ El rate limit de rondas funciona (otro miembro del equipo estaba creando rondas a la vez y bloqueó las mías: comportamiento esperado).
+- ❌→✅ **Canal privado `hive`**: falla con `Unauthorized: You do not have permissions to read from this Channel topic: hive` si no se llama a `setAuth`. Las políticas y los grants están bien (comprobado con `db query --read-only`). Causa: el socket se une con la anon key antes de que llegue el JWT del usuario. Con `await sb.realtime.setAuth()` antes de `subscribe()` → SUBSCRIBED.
+- ⚠️ **Rate limit de login anónimo (429 `over_request_rate_limit`)**: el default es ~30/hora por IP. En la demo toda la sala comparte la IP del Wi-Fi, así que el ~30.º jugador no entra. Mis pruebas lo agotaron temporalmente.
+
+### Peticiones al líder (urgentes para la demo)
+- [ ] **Dashboard → Authentication → Rate Limits → anonymous sign-ins: subir a ~300/hora.** Es config remota, así que no la toco yo. Hasta entonces el login anónimo puede devolver 429 a todos desde esta IP.
+- [ ] `js/main.js`, al activar el canal privado: `await sb.realtime.setAuth();` justo después de `signInAnonymously()`/recuperar sesión y antes de `sb.channel("hive", { config: { private: true, … } })`. Sin esto, el join falla.
+- [ ] Mostrar el 429 al unirse con un mensaje amable ("demasiados jugadores entrando, reintenta en un momento") en vez del texto crudo.
