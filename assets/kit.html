@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FAKER — UI kit</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@500;700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/style.css" />
+<style>#screen{max-width:none}.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:40px 32px}</style>
+</head>
+<!-- #view or ?view=lobby | vote | reveal | phone-clue | phone-faker | phone-vote | (default: kit) -->
+<body>
+<main id="screen"></main>
+<template id="kit">
+  <div class="topbar"><span class="logo">FAKER</span><span class="kicker">UI KIT</span></div>
+  <div class="kit">
+    <div class="stack">
+      <span class="card-title">BUTTONS</span>
+      <div class="row"><button class="btn btn-primary">Primary</button><button class="btn">Default</button><button class="btn btn-danger">Danger</button><button class="btn btn-go">Go</button><button class="btn btn-ghost">Ghost</button><button class="btn" disabled>Off</button></div>
+      <button class="btn btn-primary btn-big btn-block">Start round ▶</button>
+      <span class="card-title">CHIPS</span>
+      <div class="chips"><span class="chip me" style="--c:#59c3ff"><span class="name">Ana</span><span class="score">300</span></span><span class="chip done" style="--c:#ff7aa8"><span class="name">Bo</span></span><span class="chip waiting" style="--c:#4fe0a5"><span class="name">Cy</span></span><span class="chip" style="--c:#ffc23a"><span class="name">Desk</span> <span class="delta">+100</span></span></div>
+      <span class="card-title">TIMER</span>
+      <div class="row"><div class="timer">27</div><div class="timer hot">4</div></div>
+      <div class="timer-bar" style="--p:.6"><i></i></div><div class="timer-bar hot" style="--p:.15"><i></i></div>
+      <div class="banner">Waiting for the host<span class="waiting-dots"></span></div>
+      <div class="banner good">CAUGHT! +100</div><div class="banner bad">FOOLED</div>
+    </div>
+    <div class="stack">
+      <div class="card tab" data-tab="CASE #3"><p class="card-title">YOUR SECRET WORD</p><div class="word">VOLCANO</div><span class="category">Nature</span></div>
+      <div class="card faker-card"><p class="card-title">SHHH…</p><div class="word">YOU ARE THE FAKER</div><span class="category">Nature</span></div>
+      <input class="input input-pin" maxlength="4" placeholder="PIN" value="KQZX" />
+      <div class="dock"><input class="input" placeholder="One-word clue" /><button class="btn btn-primary">Send</button></div>
+    </div>
+    <div class="stack">
+      <span class="card-title">PIN</span>
+      <div class="pin"><span>K</span><span>Q</span><span>Z</span><span>X</span></div>
+      <div class="vote-list"><button class="vote-btn" style="--c:#59c3ff">Ana <span class="clue-word">LAVA</span></button><button class="vote-btn selected" style="--c:#ff7aa8">Bo <span class="clue-word">HOT</span></button></div>
+    </div>
+    <div class="stack">
+      <span class="card-title">CLUES</span>
+      <div class="clues">
+        <div class="clue" style="--c:#59c3ff"><div class="who">Ana</div><div class="text">LAVA</div><div class="votes">1</div><div class="sim" style="--s:.82"><i></i></div></div>
+        <div class="clue accused" style="--c:#ff7aa8"><div class="who">Bo</div><div class="text">PIZZA</div><div class="votes">3</div><div class="sim" style="--s:.12"><i></i></div></div>
+      </div>
+      <div class="podium">
+        <div class="podium-step p1" style="--c:#59c3ff"><div class="podium-name">Ana</div><div class="podium-score">400</div></div>
+        <div class="podium-step p2" style="--c:#ff7aa8"><div class="podium-name">Bo</div><div class="podium-score">300</div></div>
+        <div class="podium-step p3" style="--c:#4fe0a5"><div class="podium-name">Cy</div><div class="podium-score">100</div></div>
+      </div>
+      <div class="center"><div class="stamp inline">FAKER!</div></div>
+    </div>
+  </div>
+</template>
+<template id="lobby">
+  <div class="topbar"><span class="logo">FAKER</span><span class="kicker">ROUND 0 · LOBBY</span></div>
+  <div class="lobby">
+    <div class="join-box"><div class="pin-label">JOIN WITH PIN</div><div class="pin"><span>K</span><span>Q</span><span>Z</span><span>X</span></div>
+      <div class="qr"><svg viewBox="0 0 21 21" width="300"><rect width="21" height="21" fill="#fff"/><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z M9 9h3v3H9z M15 12h2v4h-2z M9 15h3v2H9z" fill="#000"/></svg></div>
+      <div class="url">faker.example/?pin=KQZX</div></div>
+    <div class="roster"><div class="h2">Suspects <span class="count">5</span></div>
+      <div class="chips"><span class="chip" style="--c:#59c3ff"><span class="name">Ana</span></span><span class="chip" style="--c:#ff7aa8"><span class="name">Bo</span></span><span class="chip" style="--c:#4fe0a5"><span class="name">Cy</span></span><span class="chip" style="--c:#ffc23a"><span class="name">Desk</span></span><span class="chip" style="--c:#e8361f"><span class="name">Sebastián el grande</span></span></div>
+      <div class="spacer"></div><button class="btn btn-primary btn-big">Start round ▶</button></div>
+  </div>
+</template>
+<template id="vote">
+  <div class="topbar"><span class="logo">FAKER</span><div class="h1">Who's the FAKER?</div><div class="timer hot">7</div></div>
+  <div class="timer-bar hot" style="--p:.23"><i></i></div>
+  <div class="clues grow">
+    <div class="clue" style="--c:#59c3ff"><div class="who">Ana</div><div class="text">LAVA</div></div>
+    <div class="clue" style="--c:#ff7aa8"><div class="who">Bo</div><div class="text">PIZZA</div></div>
+    <div class="clue" style="--c:#4fe0a5"><div class="who">Cy</div><div class="text">ERUPTION</div></div>
+    <div class="clue" style="--c:#ffc23a"><div class="who">Desk</div><div class="text">MOUNTAIN</div></div>
+    <div class="clue" style="--c:#e8361f"><div class="who">Seb</div><div class="text">HOT</div></div>
+  </div>
+  <div class="chips"><span class="chip done" style="--c:#59c3ff"><span class="name">Ana</span></span><span class="chip done" style="--c:#ff7aa8"><span class="name">Bo</span></span><span class="chip waiting" style="--c:#4fe0a5"><span class="name">Cy</span></span></div>
+</template>
+<template id="reveal">
+  <div class="topbar"><span class="logo">FAKER</span><div class="h2">The word was <span style="color:var(--mustard)">VOLCANO</span></div><span class="kicker">ROUND 3</span></div>
+  <div class="split grow">
+    <div class="clues">
+      <div class="clue" style="--c:#59c3ff"><div class="who">Ana</div><div class="text">LAVA</div><div class="votes">1</div><div class="sim" style="--s:.82"><i></i></div></div>
+      <div class="clue" style="--c:#4fe0a5"><div class="who">Cy</div><div class="text">ERUPTION</div><div class="sim" style="--s:.7"><i></i></div></div>
+      <div class="clue is-faker accused" style="--c:#ff7aa8"><div class="who">Bo</div><div class="text">PIZZA</div><div class="votes">3</div><div class="sim" style="--s:.12"><i></i></div></div>
+    </div>
+    <div class="podium">
+      <div class="podium-step p1" style="--c:#59c3ff"><div class="podium-name">Ana</div><div class="podium-score">400</div></div>
+      <div class="podium-step p2" style="--c:#ff7aa8"><div class="podium-name">Bo</div><div class="podium-score">300</div></div>
+      <div class="podium-step p3" style="--c:#4fe0a5"><div class="podium-name">Cy</div><div class="podium-score">100</div></div>
+    </div>
+  </div>
+  <div class="stamp stay show">FAKER!</div>
+</template>
+<template id="phone-clue">
+  <div class="topbar"><span class="logo">FAKER</span><span class="chip me" style="--c:#59c3ff"><span class="name">Ana</span><span class="score">300</span></span></div>
+  <div class="timer-bar" style="--p:.7"><i></i></div>
+  <div class="card tab" data-tab="ROUND 3"><p class="card-title">YOUR SECRET WORD</p><div class="word">VOLCANO</div><span class="category">Nature</span></div>
+  <p class="muted">Give ONE word that proves you know it… without giving it away to the faker.</p>
+  <div class="dock"><input class="input" placeholder="One-word clue" enterkeyhint="send" /><button class="btn btn-primary">Send</button></div>
+</template>
+<template id="phone-faker">
+  <div class="topbar"><span class="logo">FAKER</span><span class="chip me" style="--c:#ff7aa8"><span class="name">Bo</span></span></div>
+  <div class="timer-bar hot" style="--p:.2"><i></i></div>
+  <div class="card faker-card tilt-l"><p class="card-title">SHHH…</p><div class="word">YOU ARE THE FAKER</div><span class="category">Nature</span></div>
+  <p class="muted">Blend in. Guess a word that fits the category.</p>
+  <div class="dock"><input class="input" placeholder="One-word clue" /><button class="btn btn-danger">Send</button></div>
+</template>
+<template id="phone-vote">
+  <div class="topbar"><span class="logo">FAKER</span><span class="kicker">VOTE</span></div>
+  <div class="h1">Who's faking?</div>
+  <div class="vote-list">
+    <button class="vote-btn" style="--c:#59c3ff">Ana <span class="clue-word">LAVA</span></button>
+    <button class="vote-btn selected" style="--c:#ff7aa8">Bo <span class="clue-word">PIZZA</span></button>
+    <button class="vote-btn" style="--c:#4fe0a5">Cy <span class="clue-word">ERUPTION</span></button>
+    <button class="vote-btn" style="--c:#ffc23a">Desk <span class="clue-word">MOUNTAIN</span></button>
+  </div>
+  <div class="spacer"></div><div class="banner good">CAUGHT! <span class="delta">+100</span></div>
+</template>
+<script>
+  const v = location.hash.slice(1) || new URLSearchParams(location.search).get("view") || "kit";
+  if (["lobby", "vote", "reveal"].includes(v)) document.body.classList.add("host");
+  document.getElementById("screen").append(document.getElementById(v).content.cloneNode(true));
+</script>
+</body>
+</html>
