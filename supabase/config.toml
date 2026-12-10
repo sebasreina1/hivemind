@@ -2,3 +2,6 @@ project_id = "hivemind"
 
 [functions.embed]
 verify_jwt = true
+
+[functions.clue]
+verify_jwt = true
