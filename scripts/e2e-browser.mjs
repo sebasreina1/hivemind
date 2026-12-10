@@ -33,11 +33,17 @@ async function player(name, { viewport = { width: 1280, height: 800 }, query = "
 async function join(p, name) {
   const { page } = p;
   await page.waitForSelector("#name");
-  if (await page.locator("#join").isVisible()) {
+  // Supabase refills ~1 anonymous sign-up per 2 min per IP: on a rate limit, wait and retry.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (!(await page.locator("#join").isVisible())) break;
     await page.fill("#name", name);
     await page.click("#join-form button, #join-form [type=submit]");
+    await page.waitForSelector("#app:not([hidden])", { timeout: 15000 }).catch(() => {});
+    const st = (await page.textContent("#join-status")) || "";
+    if (!/rate limit/i.test(st)) break;
+    console.log(`  ${name}: sign-up rate limited, retrying in 130 s…`);
+    await sleep(130000);
   }
-  await page.waitForSelector("#app:not([hidden])", { timeout: 15000 }).catch(() => {});
   const ok = await page.locator("#app").isVisible();
   check(`${name}: joins the hive`, ok, ok ? "" : await page.textContent("#join-status"));
   return ok;
