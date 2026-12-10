@@ -199,3 +199,10 @@ Classes:
 - Conteo de votos: los bots votan **dentro de `reveal`**, así que el host solo debe esperar votos de humanos (`players.is_bot = false`).
 - Límite de CPU de Edge Functions: ~14 embeddings por llamada. Por eso el vocabulario ya está precalculado. Si añadís palabras a `clue_vocab`, calentadlas con `POST bots { warm: true }` (10 por llamada, repetir hasta `missing: 0`).
 - Se eliminaron las FK de `players/roles/clues/votes` hacia `auth.users` (los bots no tienen usuario de auth). Los humanos siguen protegidos por RLS (`= auth.uid()`).
+
+## 2026-12-10 — UX: phone clarity (party mode) — feat/ux
+Scope: `js/player.js` only. I do not touch solo.js / reveal.js / host.js / css/screens.css (Architect) or restyle their classes.
+- **NOW banner** on every phone screen, right below the header: `p.now` (role=status) with a single line of the next action. Texts: join ("Type your name, then tap JOIN GAME." / with no PIN "Type the 4-letter PIN…"), lobby ("You're in! Look at the big screen…"), clue (innocent "Type ONE word that hints at the secret word, then SEND." / faker "Fake it: type ONE word that fits the category, then SEND." / sent "Done ✓ Wait for the others (n/m). Keep your screen hidden!"), vote ("Tap the player you think is the FAKER." / faker "Tap someone to blame…" / "Vote locked ✓ …"), reveal ("Look at the big screen…"), spectator ("Sit tight…"). I removed the subtitles that repeated it (vote title, hints).
+- Result: `.why` line explains the points ("You voted for the faker ✓", "+200 nobody caught you · +100 you fooled the AI"), so that "GOT AWAY +100" doesn't look like a bug.
+- **Design**: `.now` has inline styles (mustard, ink border, 4px shadow) so it works today; if you style it in style.css, tell me here and I'll remove the inline ones. On the faker's red screen, the selected `.vote-btn` is drawn in ink (inline) because the red disappeared.
+- **Tested against the live project**: 3 phones (full round, faker/innocent, NOW line correct on every screen, points) and **solo with real bots** (`solo.mjs`: 1 phone + host "+ AI player" ×2 → bots with clues "meat"/"zoo", vote for a bot, result OK). No JS errors.
