@@ -95,3 +95,34 @@ Views receive `(root, ctx)` and re-render on every event. Use `textContent` for 
 ## Third-party code
 Permissive licenses only (MIT/ISC/Apache-2.0/CC0). Load from cdn.jsdelivr.net with a pinned version. Credit each one in
 `README.md` → "Credits". Candidates: canvas-confetti (ISC), qrcode-generator (MIT), Kenney UI assets (CC0).
+
+## v2: AI players (🤖) and solo games (18:30)
+Goal: you can play with **1 human**. The game fills the table with AI players who give clues and vote.
+
+### Data (BACKEND, NEW migration `20261210050000_bots.sql`)
+- `players.is_bot bool default false`. A bot has `user_id = gen_random_uuid()` and is not in auth.users: drop or
+  adjust the FKs to auth.users on players/roles/clues/votes if they exist. RLS still protects humans (bots are written
+  only by definer RPCs / service_role).
+- `clue_vocab(word text primary key, embedding vector(384) null)` with ~300 common one-word hints (adjectives,
+  places, actions, objects; e.g. hot, sweet, wet, loud, round, metal, kitchen, ocean, run, sharp…). No client access.
+
+### RPCs
+| RPC | Who | Does |
+|---|---|---|
+| `add_bot(p_game)` | host, lobby only | adds a bot with a fun name ("🤖 Byte", "🤖 Pixel", "🤖 Echo", "🤖 Nova", "🤖 Glitch", "🤖 Sprocket") and a color; max 6 bots → players row |
+| `remove_bot(p_game, p_player bigint)` | host, lobby | removes a bot |
+| `start_round` (changed) | host | **at least 1 human**; if players < 3 it adds bots until there are 3. The faker is random among humans AND bots |
+| `reveal` (changed) | host | before counting, inserts the **bot votes**: an innocent bot votes for the clue with the LOWEST similarity, excluding its own; a faker bot votes for the innocent with the lowest similarity. A bot's clue counts like anyone's |
+
+### Edge Function `bots` (BACKEND)
+`POST {game_id}` with the HOST's JWT, right after start_round. For every bot without a clue this round:
+- innocent bot: the `clue_vocab` word closest to the secret word, picked at random from the top 5 so it doesn't repeat,
+  never the word itself, a plural of it, or a substring of it;
+- faker bot: it does NOT know the word, only the category: the clue_vocab word closest to the CATEGORY, random from the top 5.
+It inserts the clue with its similarity to the word already computed (that's how the AI detective judges it too). Missing
+embeddings are computed lazily and stored. It responds `{ok, clues:n}` in < 5 s. Optional: a 1–3 s delay per bot, so they feel human.
+
+### Frontend
+- host.js (ARCHITECT): lobby "Start" enabled with ≥1 human; "+ AI player 🤖" button (add_bot), removable chips;
+  calls `bots` after start_round; vote counting only expects humans.
+- player.js (UX): 🤖 badge on bots; voting for bots is allowed.
