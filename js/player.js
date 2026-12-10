@@ -207,8 +207,10 @@ function playerChips(list) {
 
 /** Font size that makes a word fill the phone width (the secret word must be HUGE, #8). */
 function hugeSize(text) {
+  // display font ≈ 0.8em per letter; the card's inner width is ≈ 78vw
   const n = Math.max(3, [...text].length);
-  return `min(30vw, ${Math.floor(160 / n)}vw, 160px)`;
+  const nowrap = n <= 12 ? ";white-space:nowrap;word-break:keep-all" : "";
+  return `min(26vw, ${(62 / n).toFixed(1)}vw, 150px)${nowrap}`;
 }
 
 function lobbyView() {
