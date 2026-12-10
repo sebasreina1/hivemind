@@ -41,9 +41,9 @@ let lastVerdict = "";
 let roundLabel = "";
 
 $("#composer").addEventListener("submit", () => {
-  if (!$("#answer").value.trim()) return;
+  if (!$("#answer").value.trim() || !roundLabel) return;   // main.js already disabled #answer by now
   submitted = true; lastVerdict = "";
-  toast("🧠 reading your mind…", { ms: 0 });
+  toast("🧠 reading your mind…", { ms: 15000 });   // the verdict toast replaces it; the timeout is a safety net
   $("#answer").blur();   // drop the phone keyboard so the arena is visible
 });
 
@@ -84,12 +84,12 @@ new MutationObserver(() => {
 // new round → reset feedback
 new MutationObserver(() => {
   const label = $("#prompt small")?.textContent || "";
-  if (!label || label === roundLabel) return;
+  if (!/\d/.test(label) || label === roundLabel) return;   // skip the "Round —" placeholder
   const wasSet = !!roundLabel;
   roundLabel = label;
   submitted = false; lastVerdict = "";
   if (wasSet) toast("🎲 new question!", { ms: 1800 });
-  dispatchEvent(new CustomEvent("ux:round", { detail: { label } }));
+  dispatchEvent(new CustomEvent("ux:round", { detail: { label, initial: !wasSet } }));
 }).observe($("#prompt"), { childList: true, subtree: true, characterData: true });
 
 // ---------- presenter mode (?present=1) ----------
@@ -127,4 +127,4 @@ if (PRESENT) {
   });
 }
 
-addEventListener("ux:timesup", () => toast("⏰ time's up! buzz now or forever hold your peace", { ms: 3000 }));
+addEventListener("ux:timesup", () => toast("⏰ time's up! answers locked", { ms: 3000 }));
