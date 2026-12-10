@@ -1,20 +1,151 @@
 #!/bin/bash
-# E2E: 3 anonymous players, 1 round, 3 answers, embed each, read round_results.
-set -e
-U=$(sed -nE 's/.*url: "([^"]+)".*/\1/p' "$(dirname "$0")/../config.js")
-K=$(sed -nE 's/.*key: "([^"]+)".*/\1/p' "$(dirname "$0")/../config.js")
-tok() { curl -s -X POST "$U/auth/v1/signup" -H "apikey: $K" -H "Content-Type: application/json" -d '{}' | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["access_token"],d["user"]["id"])'; }
-read T1 ID1 <<<"$(tok)"; read T2 ID2 <<<"$(tok)"; read T3 ID3 <<<"$(tok)"
-[ -n "$T1" ] && [ -n "$T2" ] && [ -n "$T3" ] || { echo "Anonymous sign-up failed (enabled? auth rate limit per IP? wait a few minutes)"; exit 1; }
-RID=$(curl -s "$U/rest/v1/rounds" -H "apikey: $K" -H "Authorization: Bearer $T1" -H "Content-Type: application/json" -H "Prefer: return=representation" \
-  -d "{\"prompt\":\"E2E: What do dogs dream about?\",\"created_by\":\"$ID1\"}" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d[0]["id"] if isinstance(d,list) else d)')
-echo "round: $RID"
-ans() { curl -s "$U/rest/v1/answers" -H "apikey: $K" -H "Authorization: Bearer $1" -H "Content-Type: application/json" -H "Prefer: return=representation" \
-  -d "{\"round_id\":$RID,\"username\":\"$2\",\"color\":\"#f5b301\",\"content\":\"$3\"}" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d[0]["id"] if isinstance(d,list) else d)'; }
-A1=$(ans $T1 Ana "chasing squirrels"); A2=$(ans $T2 Bo "chasing cats in the park"); A3=$(ans $T3 Cy "quantum tax returns")
-echo "answers: $A1 $A2 $A3"
-for p in "$T1 $A1" "$T2 $A2" "$T3 $A3"; do set -- $p; curl -s "$U/functions/v1/embed" -H "apikey: $K" -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"id\":$2}"; echo; done
-echo "cheat test (Bo embeds Ana's answer):"; curl -s "$U/functions/v1/embed" -H "apikey: $K" -H "Authorization: Bearer $T2" -H "Content-Type: application/json" -d "{\"id\":$A1}"; echo
-echo "results:"; curl -s "$U/rest/v1/rpc/round_results" -H "apikey: $K" -H "Authorization: Bearer $T1" -H "Content-Type: application/json" -d "{\"p_round_id\":$RID}"; echo
-echo "Round $RID uses the prompt prefix 'E2E:'. Clean up with:"
-echo "  npx supabase db query --remote --yes \"delete from public.rounds where prompt like 'E2E:%'\""
+# FAKER E2E against the live API (contract: docs/FAKER.md).
+#   create_game → 3× join_game → start_round → my_role (faker has NO word) → clues + `clue` fn → similarity
+#   → start_vote → votes → reveal → last_result (caught, ai_suspect, scores) + security checks.
+# Player 1 is also the host. Sessions are cached in $HM_TOKENS (refresh tokens, outside the repo), so
+# only the first run uses anonymous sign-ups (Supabase allows ~30/h per IP).
+# Usage: bash scripts/e2e-api.sh        Exit code 0 = all checks passed.
+set -euo pipefail
+CFG="$(cd "$(dirname "$0")/.." && pwd)/config.js"
+export HM_URL=$(sed -nE 's/.*url: *"([^"]+)".*/\1/p' "$CFG")
+export HM_KEY=$(sed -nE 's/.*key: *"([^"]+)".*/\1/p' "$CFG")
+export HM_TOKENS="${HM_TOKENS:-$HOME/.cache/hm-e2e-tokens.json}"
+mkdir -p "$(dirname "$HM_TOKENS")"
+exec python3 -I - <<'PY'
+import json, os, sys, time, urllib.request, urllib.error
+U, K, TOK = os.environ["HM_URL"], os.environ["HM_KEY"], os.environ["HM_TOKENS"]
+fails = 0
+def check(name, ok, info=""):
+    global fails
+    fails += (not ok)
+    print(("PASS " if ok else "FAIL ") + name + (f"  — {info}" if info else ""))
+def req(method, path, token=None, body=None, prefer=None):
+    h = {"apikey": K, "Content-Type": "application/json"}
+    if token: h["Authorization"] = "Bearer " + token
+    if prefer: h["Prefer"] = prefer
+    r = urllib.request.Request(U + path, method=method, headers=h, data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(r, timeout=60) as res:
+            t = res.read().decode(); return res.status, (json.loads(t) if t else None)
+    except urllib.error.HTTPError as e:
+        t = e.read().decode()
+        try: return e.code, json.loads(t)
+        except Exception: return e.code, t
+rpc = lambda tok, name, args: req("POST", f"/rest/v1/rpc/{name}", tok, args)
+
+# ---- sessions: refresh cached ones, sign up only what's missing ----
+cache = json.load(open(TOK)) if os.path.exists(TOK) else {}
+players = []
+for name in ["Ana", "Bo", "Cy"]:
+    s = None
+    if name in cache:
+        st, d = req("POST", "/auth/v1/token?grant_type=refresh_token", body={"refresh_token": cache[name]})
+        if st == 200: s = d
+    if not s:
+        st, d = req("POST", "/auth/v1/signup", body={})
+        if st != 200: print(f"Anonymous sign-up failed for {name}: {st} {d}\n(429 = per-IP limit, wait a few minutes)"); sys.exit(1)
+        s = d
+    cache[name] = s["refresh_token"]
+    players.append({"name": name, "tok": s["access_token"], "uid": s["user"]["id"]})
+json.dump(cache, open(TOK, "w")); os.chmod(TOK, 0o600)
+A, B, C = players
+check("3 anonymous sessions", True, "reused" if len(cache) == 3 else "")
+
+# ---- lobby ----
+st, g = rpc(A["tok"], "create_game", {})
+g = g[0] if isinstance(g, list) else g
+check("create_game returns a 4-letter PIN", st == 200 and isinstance(g, dict) and len(str(g.get("pin", ""))) == 4 and str(g["pin"]).isupper(), f"{st} {str(g)[:120]}")
+if st != 200: sys.exit(1)
+gid, pin = g["id"], g["pin"]
+check("new game starts in lobby", g.get("phase") == "lobby", g.get("phase"))
+st, _ = rpc(B["tok"], "start_round", {"p_game": gid})
+check("start_round with <3 players is refused", st >= 400, str(st))
+colors = ["#f5b301", "#ff5a36", "#3ddc97"]
+for p, c in zip(players, colors):
+    st, j = rpc(p["tok"], "join_game", {"p_pin": pin.lower() if p is C else pin, "p_name": p["name"], "p_color": c})
+    check(f"join_game {p['name']}" + (" (lowercase PIN)" if p is C else ""), st == 200, f"{st} {str(j)[:100]}")
+st, j = rpc(B["tok"], "join_game", {"p_pin": pin, "p_name": "Bo", "p_color": "url(x)"})
+check("join_game rejects a non-#hex color", st >= 400, str(st))
+st, pl = req("GET", f"/rest/v1/players?game_id=eq.{gid}&select=user_id,name", A["tok"])
+check("players table lists 3 players", st == 200 and len(pl) == 3, f"{st} {pl if st != 200 else len(pl)}")
+
+# ---- round ----
+st, _ = rpc(B["tok"], "start_round", {"p_game": gid})
+check("start_round by a non-host is refused", st >= 400, str(st))
+st, g = rpc(A["tok"], "start_round", {"p_game": gid})
+g = g[0] if isinstance(g, list) else g
+check("start_round by host → phase clue, round 1, timer set", st == 200 and g.get("phase") == "clue" and g.get("round") == 1 and g.get("phase_ends_at"), f"{st} {str(g)[:140]}")
+rnd = g.get("round", 1)
+roles = {}
+for p in players:
+    st, r = rpc(p["tok"], "my_role", {"p_game": gid})
+    r = r[0] if isinstance(r, list) else r
+    roles[p["name"]] = r
+    print(f"     my_role {p['name']}: {r}")
+fakers = [n for n, r in roles.items() if isinstance(r, dict) and r.get("is_faker")]
+check("exactly one faker", len(fakers) == 1, str(fakers))
+if len(fakers) != 1: sys.exit(1)
+F = next(p for p in players if p["name"] == fakers[0]); inn = [p for p in players if p is not F]
+check("faker gets NO word", roles[F["name"]].get("word") in (None, ""), str(roles[F["name"]]))
+check("faker still gets the category", bool(roles[F["name"]].get("category")))
+word = roles[inn[0]["name"]].get("word")
+check("innocents get the same word", word and all(roles[p["name"]].get("word") == word for p in inn), word)
+st, rr = req("GET", f"/rest/v1/roles?game_id=eq.{gid}&select=user_id,is_faker", B["tok"])
+check("roles: a player reads only their own row", st == 200 and len(rr) <= 1 or st in (401, 403), f"{st} rows={len(rr) if isinstance(rr, list) else rr}")
+st, wb = req("GET", "/rest/v1/word_bank?select=word&limit=1", B["tok"])
+check("word_bank is unreadable", st in (401, 403, 404) or (st == 200 and wb == []), f"{st} {str(wb)[:80]}")
+st, gg = req("GET", f"/rest/v1/games?id=eq.{gid}&select=*", B["tok"])
+check("games row doesn't leak the word", st == 200 and gg and "word" not in gg[0] and word.lower() not in json.dumps({k: v for k, v in gg[0].items() if k != "last_result"}).lower(), str(list(gg[0].keys()) if gg else gg))
+
+# ---- clues ----
+def clue(p, text):
+    st, row = req("POST", "/rest/v1/clues", p["tok"], {"game_id": gid, "round": rnd, "clue": text}, prefer="return=representation")
+    if st >= 300: return st, row, None
+    row = row[0]
+    t0 = time.time(); st2, fn = req("POST", "/functions/v1/clue", p["tok"], {"clue_id": row["id"]})
+    return st2, fn, round(time.time() - t0, 1), row["id"]
+st, j = req("POST", "/rest/v1/clues", inn[0]["tok"], {"game_id": gid, "round": rnd, "clue": "two words"})
+check("clue with a space is rejected", st >= 400, str(st))
+innocent_clues = [word.split()[0].lower(), (roles[inn[1]["name"]].get("category") or word).split()[0].lower()]
+clue_ids = {}
+for p, text in [(inn[0], innocent_clues[0]), (inn[1], innocent_clues[1]), (F, "spreadsheet")]:
+    res = clue(p, text)
+    ok = res[0] == 200 and isinstance(res[1], dict) and res[1].get("ok")
+    check(f"clue '{text}' by {p['name']}{' (faker)' if p is F else ''} → clue fn", ok, f"{res[0]} {str(res[1])[:80]} {res[2] if len(res) > 2 else ''}s")
+    if len(res) > 3: clue_ids[p["name"]] = res[3]
+if F["name"] in clue_ids:
+    st, fn = req("POST", "/functions/v1/clue", inn[0]["tok"], {"clue_id": clue_ids[F["name"]]})
+    check("clue fn on someone else's clue is refused", st in (401, 403, 404), f"{st} {fn}")
+st, cl = req("GET", f"/rest/v1/clues?game_id=eq.{gid}&round=eq.{rnd}&select=user_id,clue,similarity", A["tok"])
+check("3 clues with similarity", st == 200 and len(cl) == 3 and all(c["similarity"] is not None for c in cl), str(cl))
+for c in sorted(cl, key=lambda c: -(c["similarity"] or 0)): print(f"     {c['clue']:<14} {c['similarity']}")
+
+# ---- vote + reveal ----
+st, g = rpc(B["tok"], "start_vote", {"p_game": gid})
+check("start_vote by a non-host is refused", st >= 400, str(st))
+st, g = rpc(A["tok"], "start_vote", {"p_game": gid})
+g = g[0] if isinstance(g, list) else g
+check("start_vote → phase vote", st == 200 and g.get("phase") == "vote", f"{st} {str(g)[:100]}")
+for p in players:
+    suspect = F["uid"] if p is not F else inn[0]["uid"]
+    st, v = req("POST", "/rest/v1/votes", p["tok"], {"game_id": gid, "round": rnd, "suspect_id": suspect})
+    check(f"vote by {p['name']}", st in (200, 201, 204), f"{st} {str(v)[:80]}")
+st, vv = req("GET", f"/rest/v1/votes?game_id=eq.{gid}&select=voter_id", B["tok"])
+check("votes: a player reads only their own vote", st == 200 and len(vv) <= 1, f"{st} {vv}")
+st, res = rpc(A["tok"], "reveal", {"p_game": gid})
+res = res[0] if isinstance(res, list) and res and isinstance(res[0], dict) and "faker" in res[0] else res
+check("reveal returns last_result", st == 200 and isinstance(res, dict) and "faker" in res, f"{st} {str(res)[:160]}")
+if isinstance(res, dict) and "faker" in res:
+    print("     last_result:", json.dumps(res, ensure_ascii=False)[:600])
+    check("last_result.word = the word", res.get("word") == word)
+    check("faker unmasked correctly", res["faker"]["user_id"] == F["uid"])
+    check("caught = true (2 of 3 voted for the faker)", res.get("caught") is True)
+    check("AI accuses the clue furthest from the word (the faker's)", (res.get("ai_suspect") or {}).get("user_id") == F["uid"], str(res.get("ai_suspect")))
+    check("clues ordered by similarity desc", [c["similarity"] for c in res["clues"]] == sorted([c["similarity"] for c in res["clues"]], reverse=True))
+    deltas = {s["user_id"]: s.get("delta") for s in res.get("scores", [])}
+    check("scoring: innocents +100, caught faker +0", all(deltas.get(p["uid"]) == 100 for p in inn) and deltas.get(F["uid"]) == 0, str(deltas))
+st, gg = req("GET", f"/rest/v1/games?id=eq.{gid}&select=phase", A["tok"])
+check("phase = reveal", st == 200 and gg and gg[0]["phase"] == "reveal", str(gg))
+print(f"\n{'ALL PASSED' if not fails else str(fails) + ' FAILED'}. Game {gid} (PIN {pin}).")
+sys.exit(1 if fails else 0)
+PY
