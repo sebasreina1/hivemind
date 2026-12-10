@@ -126,3 +126,5 @@ if (PRESENT) {
     if (e.key.toLowerCase() === "q" && document.activeElement?.tagName !== "INPUT") box.hidden = !box.hidden;
   });
 }
+
+addEventListener("ux:timesup", () => toast("⏰ time's up! buzz now or forever hold your peace", { ms: 3000 }));
