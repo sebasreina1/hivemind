@@ -15,16 +15,19 @@ Juego multijugador: una pregunta absurda, todos responden; cada respuesta se con
 - Nunca poner la service role key en el cliente. La anon/publishable key es pública.
 - Probar con dos ventanas (una de ellas en incógnito) antes de declarar algo listo.
 
-## Equipo (4 sesiones + líder) — propiedad de archivos
-Cada sesión trabaja en su rama `feat/<rol>` y abre un PR contra `main`. CI debe pasar. El líder (sesión principal) integra y fusiona.
+## Equipo — propiedad de archivos
+Regla del hackathon: **el código se actualiza con regularidad**. Cada agente hace commit en su rama como mínimo cada 10 minutos o tras cada cambio que funcione (mensajes del tipo `feat(design): …`). El líder fusiona en `main` con frecuencia y hace push.
 
-| Sesión | Rol | Archivos propios | No tocar |
+Cada agente trabaja en su propio worktree (nunca en `~/Code/projects/hackathon`, que es el del líder):
+
+| Agente | Rol | Worktree / rama | Archivos propios |
 |---|---|---|---|
-| Líder | Integración, CI/CD, merges, config | `.github/`, `supabase/config.toml`, `AGENTS.md`, `README.md` | — |
-| S1 | Backend Supabase | `supabase/migrations/` (archivos NUEVOS), `supabase/functions/` | frontend |
-| S2 | UI y móvil | `index.html`, `css/style.css` | `js/` excepto selectores acordados |
-| S3 | Caos y diversión | `js/chaos.js`, archivos nuevos en `js/` (p. ej. `js/sound.js`) | `js/main.js` salvo 1–2 líneas de enganche |
-| S4 | QA + demo + pitch | `docs/`, `NOTES.md`, issues de GitHub | código (reporta bugs como issues) |
+| Líder (sesión principal) | Jefe de arquitectura: mantener todo funcionando, integrar, CI/CD | `~/Code/projects/hackathon` · `main` | `js/main.js`, `AGENTS.md`, `README.md`, `.github/`, `supabase/config.toml` |
+| Diseño | Identidad visual, arena, animaciones CSS | `~/Code/projects/hackathon-wt/design` · `feat/design` | `css/style.css`, `assets/` |
+| UX | Flujos, móvil, modo presentador, feedback, sonido, cuenta atrás | `~/Code/projects/hackathon-wt/ux` · `feat/ux` | `index.html`, `js/chaos.js`, nuevos `js/ux*.js` |
+| Conexiones y seguridad | Supabase, RLS, Edge Function, Realtime, secretos, despliegue | `~/Code/projects/hackathon-wt/backend` · `feat/backend` | `supabase/migrations/` (solo archivos NUEVOS), `supabase/functions/`, `config.example.js`, `docs/SECURITY.md` |
 
-Cambios en `js/main.js`: solo el líder, o S1/S3 con un PR pequeño y avisando en `NOTES.md`.
-Nunca editar una migración ya fusionada: crear una nueva con timestamp posterior.
+- Para cambiar un archivo ajeno, se deja una petición en `NOTES.md` (sección del dueño); no se edita directamente. Los cambios en `js/main.js` los pide al líder quien los necesite.
+- Antes de cada commit: `for f in js/*.js; do node --check --input-type=module < "$f"; done`.
+- Nunca editar una migración ya fusionada: crear una nueva con timestamp posterior.
+- Para traer lo último de main: `git merge main` en tu worktree (sin rebase ni force-push).
