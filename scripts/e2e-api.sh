@@ -4,6 +4,7 @@
 #   → start_vote → votes → reveal → last_result (caught, ai_suspect, scores) + security checks.
 # Player 1 is also the host. Sessions are cached in $HM_TOKENS (refresh tokens, outside the repo), so
 # only the first run uses anonymous sign-ups (Supabase allows ~30/h per IP).
+# Then a SOLO game (v2): 1 human + AI players (add_bot/remove_bot, bots fn, bot votes, bot faker).
 # Usage: bash scripts/e2e-api.sh        Exit code 0 = all checks passed.
 set -euo pipefail
 CFG="$(cd "$(dirname "$0")/.." && pwd)/config.js"
@@ -109,8 +110,8 @@ st, gg = req("GET", f"/rest/v1/games?id=eq.{gid}&select=*", B["tok"])
 check("games row doesn't leak the word", st == 200 and gg and "word" not in gg[0] and word.lower() not in json.dumps({k: v for k, v in gg[0].items() if k != "last_result"}).lower(), str(list(gg[0].keys()) if gg else gg))
 
 # ---- clues ----
-def clue(p, text):
-    st, row = req("POST", "/rest/v1/clues", p["tok"], {"game_id": gid, "round": rnd, "clue": text}, prefer="return=representation")
+def clue(p, text, game=None, rnd_=None):
+    st, row = req("POST", "/rest/v1/clues", p["tok"], {"game_id": game or gid, "round": rnd_ or rnd, "clue": text}, prefer="return=representation")
     if st >= 300: return st, row, None
     row = row[0]
     t0 = time.time(); st2, fn = req("POST", "/functions/v1/clue", p["tok"], {"clue_id": row["id"]})
@@ -169,6 +170,55 @@ if isinstance(res, dict) and "faker" in res:
     check("scoring: innocents +100, caught faker +0", all(deltas.get(p["uid"]) == 100 for p in inn) and deltas.get(F["uid"]) == 0, str(deltas))
 st, gg = req("GET", f"/rest/v1/games?id=eq.{gid}&select=phase", A["tok"])
 check("phase = reveal", st == 200 and gg and gg[0]["phase"] == "reveal", str(gg))
+
+# ================= SOLO (v2): 1 human + AI players =================
+print("\n--- solo game: Ana + 🤖 ---")
+st, g = rpc(A["tok"], "create_game", {}); g = g[0] if isinstance(g, list) else g
+sg = g["id"]
+rpc(A["tok"], "join_game", {"p_pin": g["pin"], "p_name": "Ana", "p_color": "#f5b301"})
+st, _ = rpc(B["tok"], "add_bot", {"p_game": sg})
+check("solo: add_bot by a non-host is refused", st >= 400, str(st))
+st, b1 = rpc(A["tok"], "add_bot", {"p_game": sg}); b1 = b1[0] if isinstance(b1, list) else b1
+st2, b2 = rpc(A["tok"], "add_bot", {"p_game": sg}); b2 = b2[0] if isinstance(b2, list) else b2
+check("solo: add_bot ×2 → bot players with is_bot", st == 200 and st2 == 200 and b1.get("is_bot") and b2.get("is_bot"), f"{b1.get('name')}, {b2.get('name')}")
+st, _ = rpc(A["tok"], "remove_bot", {"p_game": sg, "p_player": b2["id"]})
+check("solo: remove_bot in the lobby", st in (200, 204), str(st))
+seen_bot_faker = seen_human_faker = False
+for rnd_i in range(1, 7):
+    st, g = rpc(A["tok"], "start_round", {"p_game": sg}); g = g[0] if isinstance(g, list) else g
+    if st != 200: check(f"solo r{rnd_i}: start_round", False, f"{st} {g}"); break
+    r = g["round"]
+    st, pl = req("GET", f"/rest/v1/players?game_id=eq.{sg}&select=user_id,name,is_bot", A["tok"])
+    bots = [x for x in pl if x["is_bot"]]; humans = [x for x in pl if not x["is_bot"]]
+    if rnd_i == 1: check("solo: start_round fills up to 3 players with bots (1 human + 2 bots)", len(humans) == 1 and len(bots) == 2, f"{len(humans)} human, {len(bots)} bots: {[b['name'] for b in bots]}")
+    st, role = rpc(A["tok"], "my_role", {"p_game": sg}); role = role[0] if isinstance(role, list) else role
+    ana_faker = role.get("is_faker")
+    if rnd_i == 1:
+        st, _ = req("POST", "/functions/v1/bots", B["tok"], {"game_id": sg})
+        check("solo: bots fn by a non-host is refused", st in (401, 403), str(st))
+    t0 = time.time(); st, bf = req("POST", "/functions/v1/bots", A["tok"], {"game_id": sg})
+    check(f"solo r{rnd_i}: bots give their clues", st == 200 and isinstance(bf, dict) and bf.get("clues") == 2, f"{st} {bf} {time.time()-t0:.1f}s")
+    my = "spreadsheet" if ana_faker else CLUES.get((role.get("word") or "").lower(), "thing")
+    cl = clue(A, my, sg, r)
+    if not (len(cl) > 1 and isinstance(cl[1], dict) and cl[1].get("ok")): print(f"     ! Ana clue {my!r} failed: {cl}")
+    st, cls = req("GET", f"/rest/v1/clues?game_id=eq.{sg}&round=eq.{r}&select=user_id,clue,similarity", A["tok"])
+    botclues = [c for c in cls if c["user_id"] in {b["user_id"] for b in bots}]
+    check(f"solo r{rnd_i}: 3 clues with similarity", len(cls) == 3 and all(c["similarity"] is not None for c in cls), ", ".join(f"{c['clue']}={c['similarity']:.2f}" for c in cls if c['similarity'] is not None))
+    st, g = rpc(A["tok"], "start_vote", {"p_game": sg})
+    others = sorted([c for c in cls if c["user_id"] != A["uid"]], key=lambda c: c["similarity"] or 0)
+    req("POST", "/rest/v1/votes", A["tok"], {"game_id": sg, "round": r, "suspect_id": others[0]["user_id"]})
+    st, res = rpc(A["tok"], "reveal", {"p_game": sg})
+    if st != 200 or not isinstance(res, dict): check(f"solo r{rnd_i}: reveal", False, f"{st} {res}"); break
+    faker_is_bot = bool(res["faker"].get("is_bot"))
+    word_r = res.get("word")
+    check(f"solo r{rnd_i}: bots never use the secret word", all(c["clue"].lower() != (word_r or "").lower() for c in botclues), str([c["clue"] for c in botclues]))
+    total_votes = sum(c.get("votes", 0) for c in res["clues"])
+    check(f"solo r{rnd_i}: bots voted (3 votes counted)", total_votes == 3, f"{total_votes} votes")
+    print(f"     r{rnd_i} word={word_r} faker={res['faker']['name']}{' 🤖' if faker_is_bot else ''} caught={res['caught']} ai={ (res.get('ai_suspect') or {}).get('name') } clues=" + ", ".join(f"{c['name']}:{c['clue']}({c['votes']}🗳)" for c in res['clues']))
+    seen_bot_faker |= faker_is_bot; seen_human_faker |= not faker_is_bot
+    if seen_bot_faker and seen_human_faker and rnd_i >= 2: break
+check("solo: the faker can be a bot (seen within 6 rounds)", seen_bot_faker)
+check("solo: the faker can be the human (seen within 6 rounds)", seen_human_faker)
 print(f"\n{'ALL PASSED' if not fails else str(fails) + ' FAILED'}. Game {gid} (PIN {pin}).")
 sys.exit(1 if fails else 0)
 PY
