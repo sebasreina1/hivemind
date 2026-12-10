@@ -334,14 +334,18 @@ function voteView() {
     try { await call(vote(S.game.id, S.game.round, pid(p))); }
     catch (err) { S.myVote = null; S.error = /duplicate|23505/.test(errText(err)) ? "You already voted" : errText(err); draw(); }
   };
+  const onRed = !!S.role?.is_faker;
   const who = picked ? label(S.players.find((p) => pid(p) === picked)) : null;
   // the list stays after voting (#8.5): the picked one is highlighted, clues stay readable while you wait
   return h("section", { class: "vote", style: "display:grid;gap:16px" },
     h("div", { style: "display:flex;justify-content:center" }, timerEl()),
-    picked ? h("p", { class: "muted", style: "text-align:center", text: `You voted for ${who}.` }) : null,
+    picked ? h("p", { class: "muted", style: `text-align:center${onRed ? ";color:var(--paper,#f6ecd6);font-weight:700" : ""}`, text: `You voted for ${who}.` }) : null,
     h("div", { class: "vote-list" }, others.map((p) => {
       const clue = S.clues.find((c) => c.user_id === pid(p))?.clue;
-      return h("button", { class: `vote-btn${picked === pid(p) ? " selected" : ""}`, style: `--c:${p.color}`, type: "button",
+      const sel = picked === pid(p);
+      // on the faker's red screen a red "selected" button would vanish: draw it in ink instead
+      const selStyle = sel && onRed ? ";background:var(--ink,#111);color:var(--paper,#f6ecd6)" : "";
+      return h("button", { class: `vote-btn${sel ? " selected" : ""}`, style: `--c:${p.color}${selStyle}`, type: "button",
         disabled: picked != null, onclick: () => pick(p) },
         h("span", { class: "name", text: label(p) }), botBadge(p), clue ? h("span", { class: "clue-word", text: clue }) : null);
     })),
