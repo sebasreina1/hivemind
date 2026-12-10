@@ -2,6 +2,11 @@
 
 Scripts (FAKER): `bash scripts/e2e-api.sh` (API + security, cached sessions) and `node scripts/e2e-faker.mjs [url]` (host + 3 players in Chrome; needs `playwright-core`). HIVEMIND-era: `e2e-browser.mjs`, `try-prompts.mjs`.
 
+## FAKER v2: solo games with AI players (🤖)
+- API `e2e-api.sh` solo case ✅: add_bot/remove_bot host-only · start_round fills to 1 human + 2 bots · `bots` fn host-only, 2 clues in ~1.2 s, never the secret word · bot votes counted at reveal (3 votes) · faker seen as a bot and as the human; the AI caught both.
+- Browser `SOLO=1 e2e-faker.mjs` → 21/21 ✅: Start enabled with 1 human ("AI fills the table"), "+ AI player" chip, bots clue → host goes to VOTE by itself, Ana votes for 🤖, reveal by itself, Ana seen as innocent and as faker.
+- Screens: `docs/screens/` (36 JPEGs, gallery `index.html`). Phone screens look good. Projector issues: reveal (#7, #8 + dark title), vote cards and landing (#9).
+
 ## FAKER (current), 2026-12-10
 
 ### Re-test after #6/#7/#8 fixes (main = deployed, host.js 39abbf3d)

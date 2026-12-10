@@ -1,6 +1,9 @@
 // FAKER in real Chrome: host (projector 1920) + 3 players (2 desktop, 1 phone 390) in separate
 // persistent profiles (= separate anonymous users, like incognito). Plays a full round + starts round 2.
 // Usage: node scripts/e2e-faker.mjs [baseUrl]   (default http://localhost:3000/)
+//        SOLO=1 node scripts/e2e-faker.mjs [baseUrl]   → 1 human + AI players (FAKER v2)
+//        SOLO=1 SCREENS=docs/screens …   → also saves every screen at 1920×1080 and 390×844 there (JPEG);
+//        then `python3 scripts/screens-index.py` rebuilds docs/screens/index.html
 // Needs playwright-core + Google Chrome. Profiles in $HM_PROFILES are reused (no new sign-ups after run 1).
 import { chromium } from "playwright-core";
 
@@ -29,7 +32,81 @@ async function open(name, query, viewport = { width: 1280, height: 800 }) {
 }
 const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 }).catch(() => null);
 
+const SCREENS = process.env.SCREENS;
+const SIZES = [["desktop", { width: 1920, height: 1080 }], ["phone", { width: 390, height: 844 }]];
+async function screen(page, name, restore) {
+  if (!SCREENS) return;
+  for (const [tag, vp] of SIZES) { await page.setViewportSize(vp); await sleep(400); await page.screenshot({ path: `${SCREENS}/${name}-${tag}.jpg`, type: "jpeg", quality: 70 }); }
+  await page.setViewportSize(restore);
+}
+
+async function solo() {
+  const HOSTVP = { width: 1920, height: 1080 }, PHONEVP = { width: 390, height: 844 };
+  const land = await open("Ana", "", PHONEVP);
+  await land.page.waitForSelector(".landing", { timeout: 15000 }).catch(() => {});
+  await screen(land.page, "00-landing", PHONEVP);
+  await land.ctx.close();
+  const host = await open("Host", "?host", HOSTVP);
+  await host.page.waitForSelector(".pin", { timeout: 20000 }).catch(() => {});
+  const pin = (await text(host.page, ".pin"))?.trim();
+  check("solo: host creates a game", /^[A-Z]{4}$/.test(pin || ""), pin);
+  if (!pin) return finish([host]);
+  await screen(host.page, "01-host-lobby-empty", HOSTVP);
+  const ana = await open("Ana", `?pin=${pin}`, PHONEVP);
+  await ana.page.waitForSelector("#p-name", { timeout: 15000 });
+  await screen(ana.page, "02-phone-join", PHONEVP);
+  await ana.page.fill("#p-name", "Ana");
+  await ana.page.click("form.join button[type=submit]");
+  check("solo: Ana joins", await ana.page.waitForSelector("section.waiting", { timeout: 15000 }).then(() => true, () => false));
+  await screen(ana.page, "03-phone-waiting", PHONEVP);
+  // host: start must be enabled with 1 human; add one bot by hand, the rest is auto-filled
+  await host.page.waitForFunction(() => document.querySelectorAll(".lobby-panel .chip").length >= 1, null, { timeout: 10000 }).catch(() => {});
+  const startBtn = host.page.locator("button", { hasText: /Start/ }).first();
+  check("solo: Start is enabled with 1 human", await startBtn.isEnabled().catch(() => false), await startBtn.textContent().catch(() => ""));
+  await host.page.click("text=+ AI player");
+  await host.page.waitForFunction(() => document.querySelectorAll(".lobby-panel .chip").length >= 2, null, { timeout: 10000 }).catch(() => {});
+  const chips = await host.page.$$eval(".lobby-panel .chip", (c) => c.map((x) => x.textContent));
+  check("solo: '+ AI player' adds a 🤖 chip", chips.some((c) => c.includes("🤖")), chips.join(", "));
+  await screen(host.page, "04-host-lobby-bots", HOSTVP);
+  await startBtn.click();
+  const got = { innocent: false, faker: false };
+  for (let round = 1; round <= 5 && !(got.innocent && got.faker); round++) {
+    if (round > 1) await host.page.click("text=Next round");
+    const ok = await ana.page.waitForSelector(".role-card", { timeout: 15000 }).then(() => true, () => false);
+    if (!ok) { check(`solo r${round}: Ana gets a role`, false); break; }
+    await sleep(300);
+    const faker = await ana.page.locator(".role-card.faker-card").count() > 0;
+    const word = faker ? null : (await text(ana.page, ".role-card .word"))?.trim();
+    const hostPlayers = await host.page.$$eval(".phase-clue .chip", (c) => c.length).catch(() => 0);
+    if (round === 1) check("solo: round starts with 3 players (bots fill in)", hostPlayers === 3, `${hostPlayers} chips on host`);
+    const key = faker ? "faker" : "innocent";
+    if (!got[key]) { await screen(ana.page, `05-phone-role-${key}`, PHONEVP); if (round === 1) await screen(host.page, "05-host-clue", HOSTVP); }
+    await ana.page.fill("#p-clue", faker ? "spreadsheet" : (CLUES[word?.toLowerCase()] || "thing"));
+    await ana.page.click("form.clue-form button[type=submit]");
+    if (!got[key]) { await sleep(800); await screen(ana.page, `06-phone-clue-sent-${key}`, PHONEVP); }
+    const voteOk = await host.page.waitForSelector(".phase-vote", { timeout: 30000 }).then(() => true, () => false);
+    check(`solo r${round}: bots clue → host goes to VOTE by itself`, voteOk);
+    const cards = await host.page.$$eval(".clue-card", (c) => c.length).catch(() => 0);
+    check(`solo r${round}: 3 clues on the host (Ana + 2 bots)`, cards === 3, `${cards}`);
+    await ana.page.waitForSelector(".vote-btn", { timeout: 15000 }).catch(() => {});
+    const btns = await ana.page.$$eval(".vote-btn", (b) => b.map((x) => x.textContent));
+    check(`solo r${round}: Ana can vote for the bots`, btns.length === 2 && btns.every((b) => b.includes("🤖")), btns.join(" | "));
+    if (!got[key]) { await screen(host.page, `07-host-vote${round > 1 ? "-" + key : ""}`, HOSTVP); await screen(ana.page, `07-phone-vote-${key}`, PHONEVP); }
+    await ana.page.locator(".vote-btn").first().click();
+    const rev = await host.page.waitForSelector(".phase-reveal", { timeout: 15000 }).then(() => true, () => false);
+    check(`solo r${round}: Ana's vote → host reveals by itself (bots vote inside reveal)`, rev);
+    await sleep(2500);
+    const fk = (await text(host.page, ".faker-name"))?.trim();
+    check(`solo r${round}: reveal names the faker (${faker ? "Ana" : "a 🤖"})`, faker ? fk === "Ana" : fk?.includes("🤖"), fk);
+    if (!got[key]) { await screen(host.page, `08-host-reveal-${key}`, HOSTVP); await screen(ana.page, `08-phone-result-${key}`, PHONEVP); }
+    got[key] = true;
+  }
+  check("solo: saw Ana as innocent and as faker", got.innocent && got.faker, JSON.stringify(got));
+  finish([host, ana]);
+}
+
 (async () => {
+  if (process.env.SOLO) return solo();
   const host = await open("Host", "?host", { width: 1920, height: 1080 });
   await host.page.waitForSelector(".pin", { timeout: 20000 }).catch(() => {});
   const pin = (await text(host.page, ".pin"))?.trim();
