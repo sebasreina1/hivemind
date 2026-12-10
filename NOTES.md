@@ -112,3 +112,30 @@ Test: `npx serve .` + 3 separate headless Chromes over CDP (desk 1280px, phone 3
    (`setRound` already ignores older rounds and duplicates.)
 2. **Auth 429 on `/auth/v1/signup`**: the per-IP limit on anonymous sign-ins (default 30/h) ran out with my tests. **At the demo, every phone on the venue Wi-Fi shares one IP.** Raise it in Dashboard → Authentication → Rate limits → "Anonymous users" (e.g. 1000/h), or `[auth.rate_limit] anonymous_users = 1000` in config.toml + push.
 3. Minor: `embed` takes >9 s to place the first answer (cold start?). The "reading your mind…" toast covers it for up to 15 s. Note: the countdown starts on each client when it SEES the round change; with fix 1 that is the same moment for everyone.
+
+## 2026-12-10 — BACKEND FAKER (feat/backend): LIVE en svycyyhtbstdkomtnvgm
+- Migración `20261210040000_faker.sql` aplicada (`db push`): tablas, RLS, grants explícitos (este proyecto no los da automáticamente), publicación Realtime (games, players, clues, votes), 6 RPCs y 60 palabras (6 categorías × 10).
+- Edge Function `clue` desplegada (`verify_jwt = true`).
+- E2E real (host + 3 jugadores anónimos): **36/36 PASS**. Incluye: el faker NO recibe la palabra, word_bank ilegible, cada jugador ve solo su propio rol y su propio voto, una pista por ronda y de una sola palabra, no se vota en fase de pistas, ni a uno mismo ni dos veces, `clue` rechaza pistas ajenas (403) y es idempotente, `reveal` es idempotente (no puntúa dos veces) y los puntos (+100 a cada inocente que vota al faker) son correctos.
+
+### RPCs live (todas para `authenticated`, firma exacta)
+| RPC | Devuelve | Notas |
+|---|---|---|
+| `create_game()` | fila `games` (con `pin`) | máximo 5 por minuto por host |
+| `join_game(p_pin text, p_name text, p_color text)` | fila `players` (trae `game_id`) | PIN sin distinguir mayúsculas; `p_color` debe ser `#rrggbb`; nombre de 1–16; se puede llamar otra vez para renombrarse; máximo 30 jugadores; en cualquier fase (quien llega tarde es espectador hasta la siguiente ronda) |
+| `start_round(p_game bigint)` | fila `games` | solo el host; fase `lobby` o `reveal`; ≥3 jugadores; 45 s |
+| `my_role(p_game bigint)` | `{round, spectator, is_faker, word, category}` | `word` es null para el faker y para los espectadores |
+| `start_vote(p_game bigint)` | fila `games` | solo el host; idempotente (temporizador y botón a la vez no fallan); 30 s |
+| `reveal(p_game bigint)` | `last_result` | solo el host; desde `clue` o `vote`; idempotente |
+
+Inserciones directas del cliente (las únicas columnas permitidas):
+- `clues.insert({ game_id, round, clue })` → después `sb.functions.invoke("clue", { body: { clue_id } })` → `{ ok, similarity }`
+- `votes.insert({ game_id, round, suspect_id })` (suspect_id = `user_id` de auth, no `players.id`)
+
+Errores útiles: `P0001` (regla del juego, el `message` sirve para mostrarlo), `P0002` (PIN o partida no existe), `42501` (no eres el host, o RLS rechazó la pista o el voto).
+
+### Para el líder / UX
+- **Similitudes comprimidas**: gte-small da valores entre ~0.75 y 0.9 (prueba con "owl": la pista de los inocentes 0.81, la del faker 0.78). El orden es correcto, pero para mostrarlo en pantalla conviene reescalar, por ejemplo `pct = clamp((sim - 0.7) / 0.25, 0, 1)`.
+- Los votos son privados por RLS (contrato): el host **no** recibe por Realtime los votos de otros jugadores; solo ve los totales en `last_result`. Si quieres "X ha votado" en el host, dímelo y abro un `has_voted` sin revelar a quién se votó.
+- Columna extra `games.used_words bigint[]` (no se repiten palabras en una partida). No hace falta usarla.
+- Las RPCs son `security definer` en `public`, según el contrato, y comprueban `auth.uid()` y el host dentro.
