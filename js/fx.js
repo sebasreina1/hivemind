@@ -74,65 +74,41 @@ export const sfx = {
 };
 
 /**
- * Animated podium: reveals 3rd, then 2nd, then 1st (drumroll → fanfare + confetti).
- * scores: [{name, color, score, delta?}] ordered by score desc (last_result.scores). Resolves when done.
+ * Animated podium on Design's markup (.podium > .podium-step.p1/.p2/.p3 with .podium-name/.podium-score;
+ * the CSS lays out 2 | 1 | 3 and runs the `rise` animation). Reveal order: 3rd, 2nd, drumroll, 1st + fanfare + confetti.
+ * scores: [{user_id?, name, color, score}] ordered by score desc (last_result.scores). Resolves when 1st is up.
+ * Safe to call on every host redraw: the same scores continue the running reveal instead of restarting it.
  */
+const STEP_AT = { 3: 0, 2: 1100, 1: 3200 };   // ms; the drumroll fills 2.2 s → 3.2 s
 let podiumKey = "", podiumStart = 0;
-export function podium(el, scores = [], { stepMs = 1100 } = {}) {
-  // Hosts redraw on every event: same scores again → jump to where the running animation should be, never restart it.
-  const key = JSON.stringify(scores.slice(0, 3).map((s) => [s.user_id ?? s.name, s.score]));
+export function podium(el, scores = []) {
+  const top = scores.slice(0, 3);
+  const key = JSON.stringify(top.map((s) => [s.user_id ?? s.name, s.score]));
   const again = key === podiumKey;
   if (!again) { podiumKey = key; podiumStart = performance.now(); }
   const elapsed = performance.now() - podiumStart;
+
   el.replaceChildren();
   el.classList.add("podium");
-  const top = scores.slice(0, 3);
-  const heights = ["100%", "72%", "52%"];             // 1st, 2nd, 3rd
-  const order = [1, 0, 2];                             // visual left→right: 2nd, 1st, 3rd
-  const cols = [];
-  for (const rank of order) {
-    const s = top[rank];
-    const col = document.createElement("div");
-    col.className = `podium-col p${rank + 1}`;
-    col.style.cssText = "display:flex;flex-direction:column;justify-content:flex-end;align-items:center;flex:1;min-width:0;height:100%";
-    if (s) {
-      const who = document.createElement("div"); who.className = "podium-name"; who.textContent = s.name;
-      const pts = document.createElement("div"); pts.className = "podium-score"; pts.textContent = `${s.score} pts`;
-      const block = document.createElement("div"); block.className = "podium-block";
-      block.style.cssText = `width:100%;height:0;transition:height .7s cubic-bezier(.2,1.4,.4,1);background:${s.color};border-radius:12px 12px 0 0;display:grid;place-items:start center;padding-top:8px;font-weight:800;font-size:2em;color:#111`;
-      block.textContent = ["🥇", "🥈", "🥉"][rank];
-      for (const n of [who, pts]) { n.style.opacity = "0"; n.style.transition = "opacity .4s, transform .4s"; n.style.transform = "translateY(10px)"; }
-      col.append(who, pts, block);
-      cols[rank] = { block, who, pts, h: heights[rank] };
-    }
-    el.append(col);
-  }
-  el.style.display = "flex"; el.style.alignItems = "stretch"; el.style.gap = "12px";
-  // bar heights are % of the podium: give it a real height unless the stylesheet already does
-  if (el.clientHeight < 160) el.style.height = "min(42vh, 340px)";
-  if (el.clientWidth > 760 && !getComputedStyle(el).maxWidth.endsWith("px")) { el.style.maxWidth = "720px"; el.style.marginInline = "auto"; }
+  top.forEach((s, i) => {
+    const rank = i + 1;
+    const step = document.createElement("div");
+    step.className = `podium-step p${rank}`;
+    step.style.setProperty("--c", s.color || "");
+    const name = document.createElement("div"); name.className = "podium-name"; name.textContent = s.name;
+    const pts = document.createElement("div"); pts.className = "podium-score"; pts.textContent = String(s.score);
+    step.append(name, pts);
+    // negative delay = already part-way through; the CSS animation fills `both`, so it waits hidden until its moment
+    step.style.animationDelay = `${(STEP_AT[rank] - elapsed) / 1000}s`;
+    el.append(step);
+  });
 
+  if (again) return new Promise((r) => setTimeout(r, Math.max(0, STEP_AT[1] - elapsed)));
   return new Promise((resolve) => {
-    const reveal = (rank) => {
-      const c = cols[rank]; if (!c) return;
-      c.block.style.height = c.h;
-      setTimeout(() => { for (const n of [c.who, c.pts]) { n.style.opacity = "1"; n.style.transform = "none"; } }, 350);
-    };
-    const seq = [2, 1, 0].filter((r) => cols[r]);
-    const instant = (rank) => { const c = cols[rank]; c.block.style.transition = "none"; c.block.style.height = c.h;
-      for (const n of [c.who, c.pts]) { n.style.transition = "none"; n.style.opacity = "1"; n.style.transform = "none"; } };
-    if (again) {
-      // ranks whose reveal moment already passed appear at once; the rest keep their original schedule
-      const left = [];
-      seq.forEach((rank, i) => { const at = i * stepMs + (rank === 0 ? 1000 : 0); (elapsed >= at ? instant(rank) : left.push([rank, at - elapsed])); });
-      left.forEach(([rank, wait]) => setTimeout(() => { reveal(rank); if (rank === 0) resolve(); }, wait));
-      if (!left.length) resolve();
-      return;
-    }
-    seq.forEach((rank, i) => setTimeout(() => {
-      if (rank === 0) { sfx.drum(); setTimeout(() => { reveal(0); sfx.fanfare(); confetti(); resolve(); }, 1000); }
-      else { reveal(rank); sfx.pop(); }
-    }, i * stepMs));
-    if (!seq.length) resolve();
+    if (!top.length) return resolve();
+    if (top[2]) setTimeout(() => sfx.pop(), STEP_AT[3]);
+    if (top[1]) setTimeout(() => sfx.pop(), STEP_AT[2]);
+    setTimeout(() => sfx.drum(), STEP_AT[1] - 1000);
+    setTimeout(() => { sfx.fanfare(); confetti(); resolve(); }, STEP_AT[1]);
   });
 }
