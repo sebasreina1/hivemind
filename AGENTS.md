@@ -24,6 +24,7 @@ Cada agente trabaja en su propio worktree (nunca en `~/Code/projects/hackathon`,
 |---|---|---|---|
 | Líder (sesión principal) | Jefe de arquitectura: mantener todo funcionando, integrar, CI/CD | `~/Code/projects/hackathon` · `main` | `js/main.js`, `AGENTS.md`, `README.md`, `.github/`, `supabase/config.toml` |
 | Diseño | Identidad visual, arena, animaciones CSS | `~/Code/projects/hackathon-wt/design` · `feat/design` | `css/style.css`, `assets/` |
+| QA y pitch | Pruebas reales, issues de bugs, guion y checklist de la demo | `~/Code/projects/hackathon-wt/qa` · `feat/qa` | `docs/TEST.md`, `docs/PITCH.md`, `docs/DEMO.md`, `scripts/` |
 | UX | Flujos, móvil, modo presentador, feedback, sonido, cuenta atrás | `~/Code/projects/hackathon-wt/ux` · `feat/ux` | `index.html`, `js/chaos.js`, nuevos `js/ux*.js` |
 | Conexiones y seguridad | Supabase, RLS, Edge Function, Realtime, secretos, despliegue | `~/Code/projects/hackathon-wt/backend` · `feat/backend` | `supabase/migrations/` (solo archivos NUEVOS), `supabase/functions/`, `config.example.js`, `docs/SECURITY.md` |
 
