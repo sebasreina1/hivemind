@@ -14,7 +14,7 @@ Scripts (FAKER): `bash scripts/e2e-api.sh` (API + security, cached sessions) and
 
 Finding: the secret word itself is accepted as a clue (similarity 1.0) → #6.
 
-### Browser game: `scripts/e2e-faker.mjs` (local, main @7cda87f) → 24/25
+### Browser game: `scripts/e2e-faker.mjs` → 24/25 local (main @7cda87f) and 24/25 on https://sebasreina1.github.io/hivemind/ (same single failure: bars 84/84/78 %)
 | Check | Result |
 |---|---|
 | Host creates game, PIN + QR in lobby | ✅ |
