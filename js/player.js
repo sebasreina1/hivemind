@@ -122,7 +122,7 @@ async function onGame(g, initial = false) {
         const r = await call(rpc.myRole(S.game.id));
         S.role = Array.isArray(r) ? r[0] : r;
         S.roleRound = S.game.round;
-        if (S.game.phase === "clue" && !initial) S.role?.is_faker ? sfx.faker() : sfx.pop();
+        if (S.game.phase === "clue") announceRole(S.role, initial);
       } catch { S.role = null; S.roleRound = S.game.round; }   // joined mid-round: spectator until next round
     }
     S.clues = (await call(loadClues(S.game.id, S.game.round))) || [];
@@ -150,13 +150,15 @@ function draw() {
   else if (g.phase === "reveal") view = resultView();
   else view = h("div", { class: "card", text: "…" });
 
-  const muteBtn = h("button", { class: "btn-ghost mute", type: "button", "aria-label": "Sound on/off",
+  const muteBtn = h("button", { class: "btn btn-ghost btn-icon mute", type: "button", "aria-label": "Sound on/off",
     onclick: (e) => { toggleMute(); e.currentTarget.textContent = isMuted() ? "🔇" : "🔊"; } }, isMuted() ? "🔇" : "🔊");
+  // phone header (#8.4): me · PIN · points · mute as separate items; layout is inline so it holds without extra CSS
   const top = g && S.me
-    ? h("header", { class: "p-top" },
-        h("span", { class: "p-me", style: `--c:${S.me.color}` }, h("span", { class: "dot" }), S.me.name),
-        h("span", { class: "p-pin", text: `PIN ${g.pin}` }),
-        h("span", { class: "p-score", text: `${S.me.score ?? 0} pts` }), muteBtn)
+    ? h("header", { class: "p-top", style: "display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px" },
+        h("span", { class: "chip me", style: `--c:${S.me.color};min-width:0` },
+          h("span", { class: "name", text: S.me.name }), h("span", { class: "score", text: `${S.me.score ?? 0}` })),
+        h("span", { class: "category p-pin", text: `PIN ${g.pin}` }),
+        h("span", { style: "flex:1" }), muteBtn)
     : null;
   S.root.replaceChildren(h("div", { class: `player phase-${g?.phase || "join"}` }, top, view));
   startTimer();
@@ -168,7 +170,7 @@ function joinView() {
   const name = h("input", { id: "p-name", class: "input", maxlength: "16", placeholder: "Your name", autocomplete: "off",
     autocapitalize: "words", enterkeyhint: "go", required: true, oninput: (e) => { S.draftName = e.target.value; } });
   name.value = S.draftName ?? localStorage.getItem("fk_name") ?? "";
-  const pin = h("input", { id: "p-pin", class: "input pin-input", maxlength: "4", placeholder: "PIN", autocomplete: "off",
+  const pin = h("input", { id: "p-pin", class: "input input-pin", maxlength: "4", placeholder: "PIN", autocomplete: "off",
     autocapitalize: "characters", inputmode: "text", required: true,
     oninput: (e) => { e.target.value = S.pin = e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); } });
   pin.value = pinVal;
@@ -188,35 +190,43 @@ function joinView() {
     pinFromQr ? h("p", { class: "pin-badge" }, "Game ", h("b", { text: pinVal }), " ",
       h("button", { class: "btn-link", type: "button", onclick: () => { S.showPin = true; draw(); } }, "change")) : null,
     pin, name,
-    h("button", { class: "btn btn-primary big", type: "submit", disabled: S.busy }, S.busy ? "Joining…" : "Join game"),
+    h("button", { class: "btn btn-primary btn-big btn-block", type: "submit", disabled: S.busy }, S.busy ? "Joining…" : "Join game"),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
   if (pinFromQr) pin.style.display = "none";          // PIN came from the QR: one field only
   if (!document.activeElement || document.activeElement === document.body) queueMicrotask(() => (pinFromQr ? name : pin).focus());
   return form;
 }
 
-function playerChips(list, { onPick, picked, disableMe = true, showClue = false } = {}) {
+function playerChips(list) {
   return h("div", { class: "chips" }, list.map((p) => {
     const isMe = pid(p) === S.uid;
-    const clue = showClue ? S.clues.find((c) => c.user_id === pid(p))?.clue : null;
-    return h(onPick ? "button" : "div", {
-      class: `chip${isMe ? " me" : ""}${picked === pid(p) ? " picked" : ""}`, style: `--c:${p.color}`,
-      type: onPick ? "button" : null, disabled: onPick && ((disableMe && isMe) || picked != null) ? true : null,
-      onclick: onPick ? () => onPick(p) : null,
-    }, h("span", { class: "dot" }), h("span", { class: "chip-name", text: p.name + (isMe ? " (you)" : "") }),
-       clue ? h("span", { class: "chip-clue", text: `“${clue}”` }) : null);
+    return h("span", { class: `chip${isMe ? " me" : ""}`, style: `--c:${p.color}` },
+      h("span", { class: "name", text: p.name + (isMe ? " (you)" : "") }));
   }));
+}
+
+/** Font size that makes a word fill the phone width (the secret word must be HUGE, #8). */
+function hugeSize(text) {
+  const n = Math.max(3, [...text].length);
+  return `min(30vw, ${Math.floor(160 / n)}vw, 160px)`;
 }
 
 function lobbyView() {
   const n = S.players.length;
-  return h("section", { class: "card lobby" },
-    h("h2", { text: "You're in! 🎉" }),
-    h("p", { class: "muted", text: n < 3 ? `Waiting for players… (${n}/3 minimum)` : "Waiting for the host to start…" }),
-    playerChips(S.players));
+  return h("section", { class: "waiting", style: "display:grid;gap:18px" },
+    h("div", { class: "card" },
+      h("h2", { class: "card-title", text: "YOU'RE IN 🎉" }),
+      h("p", { class: "big", text: n < 3 ? `Waiting for players… (${n}/3 minimum)` : "Waiting for the host to start…" }),
+      playerChips(S.players)),
+    h("div", { class: "card card-dark how-to" },
+      h("h2", { class: "card-title", text: "HOW TO PLAY" }),
+      h("ol", { style: "margin:0;padding-left:1.3em;display:grid;gap:8px" },
+        h("li", {}, "Everyone gets the same secret word, ", h("b", { text: "except one FAKER" }), "."),
+        h("li", {}, "Type ", h("b", { text: "one word" }), " that proves you know it, without giving it away."),
+        h("li", {}, "Vote out the faker. The ", h("b", { text: "AI detective" }), " is guessing too."))));
 }
 
-function timerEl() { return h("div", { class: "p-timer", "data-ends": S.game.phase_ends_at || "" }); }
+function timerEl() { return h("div", { class: "timer p-timer", style: "font-size:clamp(40px,14vw,72px)", "data-ends": S.game.phase_ends_at || "" }); }
 function startTimer() {
   const el = S.root.querySelector(".p-timer");
   if (!el || !el.dataset.ends) return;
@@ -225,7 +235,7 @@ function startTimer() {
   const tick = () => {
     const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
     if (left === last) return; last = left;
-    el.textContent = left + "s";
+    el.textContent = String(left);
     el.classList.toggle("hot", left <= 5);
     document.body.classList.toggle("countdown-hot", left > 0 && left <= 5);
     if (left > 0 && left <= 5) sfx.tick();
@@ -233,26 +243,36 @@ function startTimer() {
   tick(); S.timer = setInterval(tick, 250);
 }
 
-function clueView() {
+function roleCard() {
   const r = S.role;
-  if (!r) return h("section", { class: "card" }, h("h2", { text: "Sit this one out 🍿" }),
-    h("p", { class: "muted", text: "You joined mid-round. You'll get a role next round." }));
-  const secret = r.is_faker
-    ? h("div", { class: "secret faker" }, h("small", { text: "shhh…" }), h("strong", { text: "YOU ARE THE FAKER" }),
-        h("p", { text: "Nobody told you the word. Fake it." }))
-    : h("div", { class: "secret" }, h("small", { text: "the secret word" }), h("strong", { text: r.word }));
-  const cat = h("p", { class: "category" }, "Category: ", h("b", { text: r.category || "?" }));
-  const done = S.clues.length, total = S.players.length;
+  if (r.is_faker) {
+    return h("div", { class: "card faker-card role-card" },
+      h("p", { class: "card-title", text: "SHHH… YOUR ROLE" }),
+      h("div", { class: "word", style: `font-size:${hugeSize("FAKER")}`, text: "FAKER" }),
+      h("p", { class: "big", text: "YOU ARE THE FAKER. Nobody told you the word: blend in." }),
+      h("span", { class: "category", text: r.category || "?" }));
+  }
+  return h("div", { class: "card role-card", style: "text-align:center" },
+    h("p", { class: "card-title", text: "THE SECRET WORD" }),
+    h("div", { class: "word", style: `font-size:${hugeSize(r.word || "?")}`, text: r.word || "?" }),
+    h("span", { class: "category", text: r.category || "?" }));
+}
+
+function clueView() {
+  if (!S.role) return h("section", { class: "card" }, h("h2", { class: "card-title", text: "SIT THIS ONE OUT 🍿" }),
+    h("p", { text: "You joined mid-round. You'll get a role next round." }));
+  const r = S.role;
+  const head = h("div", { style: "display:flex;justify-content:center" }, timerEl());
   if (S.myClue) {
-    return h("section", { class: "card clue" }, timerEl(), secret, cat,
-      h("p", { class: "locked" }, "Your clue: ", h("b", { text: S.myClue }), " ✓"),
-      h("p", { class: "muted", text: `${done}/${total} clues in. Act natural.` }));
+    return h("section", { style: "display:grid;gap:16px" }, head, roleCard(),
+      h("div", { class: "card card-dark" }, h("p", { class: "big" }, "Your clue: ", h("b", { text: S.myClue }), " ✓"),
+        h("p", { class: "muted", text: `${S.clues.length}/${S.players.length} clues in. Act natural.` })));
   }
   const input = h("input", { id: "p-clue", class: "input clue-input", maxlength: "24", placeholder: "One word", autocomplete: "off",
     autocapitalize: "off", spellcheck: "false", enterkeyhint: "send", required: true,
     oninput: (e) => { const v = e.target.value.replace(/\s+/g, ""); if (v !== e.target.value) e.target.value = v; S.draftClue = v; } });
   input.value = S.draftClue;
-  const form = h("form", { class: "clue-form", onsubmit: async (e) => {
+  const form = h("form", { class: "dock clue-form", onsubmit: async (e) => {
       e.preventDefault();
       const clue = input.value.replace(/\s+/g, "").slice(0, 24);
       if (!clue) return input.focus();
@@ -261,10 +281,10 @@ function clueView() {
       catch (err) { S.error = /duplicate|23505/.test(errText(err)) ? "You already sent a clue" : errText(err); }
       finally { S.busy = false; draw(); }
     } },
-    input, h("button", { class: "btn btn-primary big", type: "submit", disabled: S.busy }, S.busy ? "Sending…" : "Send clue"));
-  return h("section", { class: "card clue" }, timerEl(), secret, cat,
-    h("p", { class: "hint", text: r.is_faker ? "Give a clue vague enough to blend in." : "Give a clue that proves you know it, without giving it away." }),
-    form, S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
+    input, h("button", { class: "btn btn-primary", type: "submit", disabled: S.busy }, S.busy ? "…" : "Send"));
+  return h("section", { style: "display:grid;gap:16px" }, head, roleCard(),
+    h("p", { class: "muted hint", text: r.is_faker ? "Give a clue vague enough to blend in." : "Prove you know it, without giving it away." }),
+    S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null, form);
 }
 
 function voteView() {
@@ -277,10 +297,17 @@ function voteView() {
     catch (err) { S.myVote = null; S.error = /duplicate|23505/.test(errText(err)) ? "You already voted" : errText(err); draw(); }
   };
   const who = picked ? S.players.find((p) => pid(p) === picked)?.name : null;
-  return h("section", { class: "card vote" }, timerEl(),
-    h("h2", { text: S.role?.is_faker ? "Blame someone 😈" : "Who's the faker? 🕵️" }),
-    h("p", { class: "muted", text: picked ? `You voted for ${who}. Waiting for the others…` : "Tap a player. You can't vote for yourself." }),
-    playerChips(others, { onPick: pick, picked, showClue: true }),
+  // the list stays after voting (#8.5): the picked one is highlighted, clues stay readable while you wait
+  return h("section", { class: "vote", style: "display:grid;gap:16px" },
+    h("div", { style: "display:flex;justify-content:center" }, timerEl()),
+    h("h2", { class: "card-title", style: "font-size:22px;text-align:center", text: S.role?.is_faker ? "BLAME SOMEONE 😈" : "WHO'S THE FAKER? 🕵️" }),
+    h("p", { class: "muted", style: "text-align:center", text: picked ? `You voted for ${who}. Waiting for the others…` : "Tap a player. You can't vote for yourself." }),
+    h("div", { class: "vote-list" }, others.map((p) => {
+      const clue = S.clues.find((c) => c.user_id === pid(p))?.clue;
+      return h("button", { class: `vote-btn${picked === pid(p) ? " selected" : ""}`, style: `--c:${p.color}`, type: "button",
+        disabled: picked != null, onclick: () => pick(p) },
+        h("span", { class: "name", text: p.name }), clue ? h("span", { class: "clue-word", text: clue }) : null);
+    })),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
 }
 
@@ -289,20 +316,29 @@ function resultView() {
   const me = (res.scores || []).find((s) => s.user_id === S.uid);
   const iAmFaker = res.faker?.user_id === S.uid;
   const delta = me?.delta ?? 0;
-  let headline;
-  if (iAmFaker) headline = res.caught ? "Busted! 🚨" : "You fooled them! 😎";
-  else headline = res.caught ? "Faker caught! 🎯" : "The faker got away 💨";
+  const stamp = iAmFaker ? (res.caught ? "BUSTED" : "FOOLED 'EM") : (res.caught ? "CAUGHT!" : "GOT AWAY");
+  const good = iAmFaker ? !res.caught : res.caught;
   const rank = (res.scores || []).findIndex((s) => s.user_id === S.uid);
-  return h("section", { class: `card result ${res.caught ? "caught" : "escaped"}` },
-    h("h2", { class: "headline", text: headline }),
-    h("div", { class: `delta${delta > 0 ? " up" : ""}`, text: delta > 0 ? `+${delta}` : "+0" }),
-    h("p", {}, "The faker was ", h("b", { style: `color:${res.faker?.color || "inherit"}`, text: res.faker?.name || "?" }),
-      ". The word was ", h("b", { text: res.word || "?" }), "."),
-    res.ai_suspect ? h("p", { class: "muted" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
-      res.ai_correct ? " and got it right." : " and got it wrong.") : null,
-    me ? h("p", { class: "muted", text: `You have ${me.score} pts${rank >= 0 ? ` · #${rank + 1} of ${res.scores.length}` : ""}` }) : null,
-    h("p", { class: "muted small", text: "Look at the big screen for the podium 👀" }));
+  return h("section", { class: `result ${res.caught ? "caught" : "escaped"}`, style: "display:grid;gap:18px;text-align:center" },
+    h("div", {}, h("span", { class: `stamp inline show${good ? " fooled" : ""}`, style: "font-size:clamp(34px,12vw,80px)", text: stamp })),
+    h("div", { class: `delta${delta > 0 ? "" : " neg"}`, style: "font-size:56px", text: delta > 0 ? `+${delta}` : "+0" }),
+    h("div", { class: "card" },
+      h("p", { class: "card-title", text: "THE FAKER WAS" }),
+      h("div", { class: "word", style: `font-size:${hugeSize(res.faker?.name || "?")};color:${res.faker?.color || "inherit"};text-shadow:3px 3px 0 var(--ink)`, text: res.faker?.name || "?" }),
+      h("p", {}, "The word was ", h("b", { text: res.word || "?" }), "."),
+      res.ai_suspect ? h("p", { class: "muted" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
+        res.ai_correct ? ", and got it right." : ", and got it wrong.") : null),
+    me ? h("p", { class: "big", text: `${me.score} pts${rank >= 0 ? ` · #${rank + 1} of ${res.scores.length}` : ""}` }) : null,
+    h("p", { class: "muted tiny", text: "Podium on the big screen 👀" }));
 }
+
+/** Make the role unmistakable: the faker gets a long angry buzz + alien sound, innocents a short tap. */
+function announceRole(role, initial) {
+  if (!role) return;
+  vibrate(role.is_faker ? [400, 120, 400, 120, 700] : [80]);
+  if (!initial) role.is_faker ? sfx.faker() : sfx.pop();
+}
+function vibrate(p) { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(p); } catch { /* unsupported */ } }
 
 function celebrate() {
   const res = S.game.last_result;
@@ -310,7 +346,6 @@ function celebrate() {
   S.celebrated = res.round;
   const me = (res.scores || []).find((s) => s.user_id === S.uid);
   if (me) S.me = { ...S.me, score: me.score };
-  const buzz = (p) => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(p); } catch { /* no vibration */ } };
-  if ((me?.delta ?? 0) > 0) { sfx.fanfare(); confetti(); buzz([60, 40, 120]); }
-  else { sfx.sting(); buzz(200); }
+  if ((me?.delta ?? 0) > 0) { sfx.fanfare(); confetti(); vibrate([60, 40, 120]); }
+  else { sfx.sting(); vibrate(200); }
 }
