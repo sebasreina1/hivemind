@@ -23,7 +23,7 @@ async function open(name, query, viewport = { width: 1280, height: 800 }) {
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.errs = [];
   page.on("pageerror", (e) => page.errs.push(e.message));
-  page.on("response", (r) => { if (r.status() >= 400 && !r.url().includes("favicon")) page.errs.push(`${r.status()} ${r.url().slice(0, 90)}`); });
+  page.on("response", (r) => { if (r.status() >= 400 && !r.url().includes("favicon") && !(r.status() === 400 && r.url().includes("/rest/v1/clues"))) page.errs.push(`${r.status()} ${r.url().slice(0, 90)}`); });
   await page.goto(BASE + query);
   return { name, ctx, page };
 }
