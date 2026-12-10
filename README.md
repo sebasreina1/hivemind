@@ -15,7 +15,7 @@ Live cursors, emoji storms, and when the room syncs above 80%: HIVEMIND ACHIEVED
 
 ## Setup (5 min)
 1. Create a Supabase project. Under Authentication → Sign In / Providers, enable **Anonymous sign-ins**.
-2. In the SQL Editor, run `supabase/schema.sql`.
+2. In the SQL Editor, run `supabase/migrations/20261210000000_init.sql`.
 3. Under Edge Functions → Deploy a new function → Via Editor, name it `embed` and paste `supabase/functions/embed/index.ts`.
    Alternatively: `npx supabase login && npx supabase functions deploy embed --project-ref <ref>`
 4. Run `cp config.example.js config.js` and fill in the URL and the anon/publishable key.
