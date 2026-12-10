@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     if (authErr || !user) return json({ error: "sign in first" }, 401);
 
     const body = await req.json().catch(() => ({}));
-    if (body?.warm) return json({ ok: true, missing: await warmVocab(40) });
+    if (body?.warm) return json({ ok: true, missing: await warmVocab(10) }); // ~14 embeddings hit the CPU limit
 
     const gameId = Number(body?.game_id);
     if (!Number.isSafeInteger(gameId) || gameId <= 0) return json({ error: "send { game_id }" }, 400);
@@ -68,8 +68,6 @@ Deno.serve(async (req) => {
     const todo = (bots ?? []).filter((b) => role.has(b.user_id) && !gave.has(b.user_id));
     if (!todo.length) return json({ ok: true, clues: 0 });
 
-    await warmVocab(25); // lazily fill a few if the vocab was never warmed
-
     const { data: word } = await admin.from("word_bank")
       .select("id, word, category, embedding").eq("id", game.word_id).single();
     let wordVec = word.embedding ? toArray(word.embedding) : null;
@@ -87,7 +85,9 @@ Deno.serve(async (req) => {
         p_rank: faker ? catVec : wordVec, p_word_vec: wordVec, p_word: word.word,
         p_game: gameId, p_round: game.round, p_k: 5,
       });
-      if (error || !cands?.length) { console.error("no candidates", error); continue; }
+      if (error || !cands?.length) {             // vocab not warmed yet: warm a few, try next call
+        console.error("no candidates", error); await warmVocab(3); continue;
+      }
       const c = pick(cands as { word: string; similarity: number }[]);
       const { error: insErr } = await admin.from("clues").insert({
         game_id: gameId, round: game.round, user_id: bot.user_id, clue: c.word, similarity: c.similarity,
