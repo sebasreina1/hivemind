@@ -38,7 +38,16 @@ export const rpc = {
   myRole: (id) => call("my_role", { p_game: id }),
   startVote: (id) => call("start_vote", { p_game: id }),
   reveal: (id) => call("reveal", { p_game: id }),
+  addBot: (id) => call("add_bot", { p_game: id }),
+  removeBot: (id, playerId) => call("remove_bot", { p_game: id, p_player: playerId }),
 };
+
+/** Host only: ask the AI players to give their clues for the current round. */
+export async function runBots(gameId) {
+  await ensureSession();
+  const { data, error } = await sb.functions.invoke("bots", { body: { game_id: gameId } });
+  return error ? { error: error.message } : data;
+}
 
 export async function getGame(id) {
   const { data, error } = await sb.from("games").select("*").eq("id", id).single();
