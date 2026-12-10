@@ -76,3 +76,7 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - Índice FK `answers(user_id)`; se elimina `answers_round_idx` porque `unique(round_id, user_id)` ya lo cubre.
 - `hall_of_fame`: `HAVING count(*) >= 3`, igual que la regla 3+ de los premios en la UI. La firma no cambia.
 - Sigue sin ejecutarse contra el proyecto: pendiente de la MCP/keys (`svycyyhtbstdkomtnvgm`). Plan: aplicar las 3 migraciones, `get_advisors` (security + performance), desplegar `embed` y probar en 2 ventanas.
+- `embed` desplegado (ACTIVE, verify_jwt). Anonymous sign-ins activos.
+- **Bug encontrado y arreglado**: este proyecto no da privilegios automáticos a `service_role` (solo `Dxtm`), así que `embed` devolvía 404 "answer not found". Nueva migración `20261210020000_service_role_grants.sql` (SELECT en rounds/answers, UPDATE solo de `embedding`). Backend: tenlo en cuenta en cualquier tabla nueva.
+- Prueba E2E por API (2 usuarios anónimos): ronda ✔, respuestas ✔, embed ~0,8 s ✔, `round_results` ✔, `hall_of_fame` ✔; trampa de embedding → 403 ✔; embed de respuesta ajena → 403 ✔. Datos de prueba borrados.
+- Falta: prueba en navegador con 2 ventanas (Realtime/Presence) y URL pública para el QR.
