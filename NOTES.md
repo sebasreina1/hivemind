@@ -175,3 +175,23 @@ Classes:
 - **Decisión: solo se aplica a los inocentes.** Si rechazara también al faker, este podría probar palabras hasta que una devolviera "No saying the word" y así sabría la secreta. Si el faker acierta la palabra, simplemente tiene suerte.
 - Para UX (`js/player.js`): si `error.hint === "secret_word"` (o `code === "P0001"`), mostrar `error.message` y dejar el input activo para reintentar.
 - Prueba con curl y JWTs anónimos: 9/9 PASS (palabra "lifeguard": exacta, MAYÚSCULAS, Lifeguards, lifeguardes y superlifeguard rechazadas; reintento válido 201; el faker no se rechaza).
+
+## 2026-12-10 — BACKEND FAKER v2: AI players LIVE en svycyyhtbstdkomtnvgm
+- ⚠️ Migración **`20261210060000_bots.sql`** (no `…050000`: esa versión ya es `no_secret_word` del #6). Aplicada con `db push`.
+- Edge Function **`bots`** desplegada (`verify_jwt = true`). Los 371 embeddings de `clue_vocab` ya están calculados (precalentados).
+- Prueba solo con curl (1 humano): **15/15 PASS**, dos partidas: una con el humano de faker y otra con un bot de faker.
+
+### Qué hay live
+| RPC / función | Notas |
+|---|---|
+| `add_bot(p_game bigint)` → fila `players` (`is_bot: true`, nombre "🤖 Byte/Pixel/Echo/Nova/Glitch/Sprocket") | solo el host, solo en lobby, máximo 6 bots |
+| `remove_bot(p_game bigint, p_player bigint)` → void (HTTP 204) | `p_player` = `players.id`; solo el host, solo en lobby |
+| `start_round` (cambiada) | ≥1 humano (si no: P0001 "Need at least 1 human player"); rellena con bots hasta 3; el faker puede ser humano o bot |
+| `reveal` (cambiada) | primero inserta los votos de los bots (inocente → la pista de menor similitud que no sea suya; faker → el inocente de menor similitud). `faker`, `clues[]` y `scores[]` traen ahora `is_bot` |
+| Edge `bots`: `POST { game_id }` con el JWT del host | justo después de `start_round` → `{ ok, clues: n }` en ~1 s; idempotente (`clues: 0` si ya dieron pista). Solo el host, solo en fase `clue` |
+
+### Para el líder (`host.js`)
+- Llamar `sb.functions.invoke("bots", { body: { game_id } })` tras `start_round`. No es bloqueante: los bots aparecen por Realtime en `clues`. Si quieres que parezcan humanos, retrasa la llamada 2–4 s en el host.
+- Conteo de votos: los bots votan **dentro de `reveal`**, así que el host solo debe esperar votos de humanos (`players.is_bot = false`).
+- Límite de CPU de Edge Functions: ~14 embeddings por llamada. Por eso el vocabulario ya está precalculado. Si añadís palabras a `clue_vocab`, calentadlas con `POST bots { warm: true }` (10 por llamada, repetir hasta `missing: 0`).
+- Se eliminaron las FK de `players/roles/clues/votes` hacia `auth.users` (los bots no tienen usuario de auth). Los humanos siguen protegidos por RLS (`= auth.uid()`).
