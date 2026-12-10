@@ -22,8 +22,8 @@ Short threat model for a 90-minute party game. Goal: nobody can cheat or break t
 | HTML/script injection | The client renders player text with `textContent` only | `js/*.js` (keep it that way) |
 | Anyone calls `embed` to burn CPU or re-embed other answers | `verify_jwt = true`, caller must own the answer, embeds once (`WHERE embedding IS NULL`) | `embed`, `config.toml` |
 | Unauthenticated reads | No grants and no policies for `anon`; RPCs granted to `authenticated` only | init + §1, §6 |
-| Fake cursors or emoji floods on the Broadcast channel | Policies on `realtime.messages` for topic `hive`; active once the client uses `private: true` and public Realtime access is off | §5 + NOTES request |
-| Account farming via anonymous sign-ins | Auth rate limit for anonymous sign-ins (Dashboard → Auth → Rate Limits); optional CAPTCHA | Dashboard |
+| Fake cursors or emoji floods on the Broadcast channel | Policies on `realtime.messages` for topic `hive`; active once the client uses `private: true` **and calls `await sb.realtime.setAuth()` before subscribing** (verified live: without it the join fails with "Unauthorized … topic: hive"), and public Realtime access is off | §5 + NOTES request |
+| Account farming via anonymous sign-ins | Auth rate limit for anonymous sign-ins (Dashboard → Auth → Rate Limits); optional CAPTCHA. **Demo risk:** the default (~30/hour per IP) blocks a room sharing one Wi-Fi IP, so raise it for the demo (e.g. 300/hour) | Dashboard |
 
 ## Accepted risks (it's a party game)
 - Everyone sees answers live, so a player can copy the crowd to aim for 👑. That's part of the fun.
@@ -31,7 +31,7 @@ Short threat model for a 90-minute party game. Goal: nobody can cheat or break t
 - A player can open several anonymous accounts. Auth rate limits slow this down, but nothing prevents it.
 
 ## Deployment checklist
-1. Auth → enable **Anonymous sign-ins**, and check the anonymous sign-in rate limit.
+1. Auth → enable **Anonymous sign-ins**, and raise the anonymous sign-in rate limit for the demo (the whole room shares one IP).
 2. Run the migrations in order (`npx supabase db push`, or paste them into the SQL Editor).
 3. `npx supabase functions deploy embed` (keep `verify_jwt = true`).
 4. Realtime → turn off "Allow public access" **after** the client switches to `private: true`.
