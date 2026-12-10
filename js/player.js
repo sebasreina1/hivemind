@@ -1,10 +1,9 @@
 // FAKER phone screens. Owned by UX. Contract: docs/FAKER.md.
 // render(root, ctx) starts (or redraws) the player app inside `root`. ctx is optional: { pin } overrides ?pin.
 // Screens: join → lobby (waiting room) → clue → vote → result, driven by games.phase over Realtime.
-import { sb, ensureSession, rpc, submitClue, vote, loadPlayers, loadClues, watchGame } from "./api.js";
+import { ensureSession, myId, rpc, getGame, submitClue, vote, myVote, loadPlayers, loadClues, watchGame, COLORS } from "./api.js";
 import { sfx, confetti, toggleMute, isMuted } from "./fx.js";
 
-const COLORS = ["#ffb800", "#ff4d2e", "#7dff3a", "#4cc3ff", "#ff7ad9", "#c6f432", "#ffa24c", "#9d8cff"];
 const S = {
   root: null, uid: null,
   game: null, me: null, players: [], clues: [],
@@ -61,8 +60,7 @@ async function joinFlow(pin, name, color, silent) {
   S.busy = true; S.error = ""; if (!silent) draw();
   try {
     await ensureSession();
-    const { data: { user } } = await sb.auth.getUser();
-    S.uid = user?.id;
+    S.uid = myId();
     const row = await call(rpc.joinGame(pin, name, color));
     const me = Array.isArray(row) ? row[0] : row;
     const gameId = me?.game_id;
@@ -70,8 +68,7 @@ async function joinFlow(pin, name, color, silent) {
     S.me = me;
     localStorage.setItem("fk_session", JSON.stringify({ pin, name, color }));
     localStorage.setItem("fk_name", name);
-    const { data: game, error } = await sb.from("games").select("*").eq("id", gameId).single();
-    if (error) throw error;
+    const game = await getGame(gameId);
     S.game = game;
     S.players = (await call(loadPlayers(gameId))) || [];
     S.channel?.unsubscribe?.();
@@ -79,7 +76,7 @@ async function joinFlow(pin, name, color, silent) {
       onGame: (g) => onGame(g?.new ?? g),
       onPlayers: async (x) => { S.players = Array.isArray(x) ? x : (await call(loadPlayers(gameId))) || []; syncMe(); draw(); },
       onClues: async (x) => { S.clues = Array.isArray(x) ? x : (await call(loadClues(gameId, S.game.round))) || []; draw(); },
-      onVotes: () => {},
+      presence: { name: me.name, color: me.color },
     });
     sfx.join();
     await onGame(game, true);
@@ -116,6 +113,7 @@ async function onGame(g, initial = false) {
     S.clues = (await call(loadClues(S.game.id, S.game.round))) || [];
     const mine = S.clues.find((c) => c.user_id === S.uid);
     if (mine) S.myClue = mine.clue;
+    if (S.game.phase === "vote" && !S.myVote) S.myVote = await myVote(S.game.id, S.game.round).catch(() => null);
   }
   if (S.game.phase === "vote" && prev?.phase === "clue") sfx.horn();
   if (S.game.phase === "reveal") celebrate();
