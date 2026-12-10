@@ -11,6 +11,7 @@ Live: https://sebasreina1.github.io/hivemind/ · Host screen: https://sebasreina
 
 ## T−5 min (projector laptop)
 - [ ] Chrome, normal window (not incognito: the host session must survive a reload), zoom 100 %, full screen (⌃⌘F).
+- [ ] **Hard reload (⌘⇧R)** on the host screen and on your phone after the last deploy: GitHub Pages lets browsers cache JS for 10 min, so a plain reload can run the old version.
 - [ ] Open `/?host` → **Create game**. The lobby shows the QR and the PIN.
 - [ ] Click once on the page so sound can play. Laptop volume up.
 - [ ] Do Not Disturb on. Slack/mail closed. VPN off.

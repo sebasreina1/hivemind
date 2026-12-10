@@ -23,7 +23,7 @@ Setup before you speak: projector on `/?host` with the game created. The **lobby
 **1:30 — Reveal (20 s): the twist**
 > "Here's the faker… *(podium animation)* …and here's our **AI detective**. It knew the word all along. It turned every clue into an embedding, a vector of 384 numbers, on Supabase's Edge Runtime, and measured how close each clue is to the secret word. The clue furthest from the word gets accused. Today the AI said ___. Did it beat you?"
 
-*(Point at the similarity bars next to each clue.)*
+*(Point at the AI panel: each clue has a bar for how close it is to the word. The longest bar is the clue nearest the word; the shortest is the clue the AI accuses, marked on screen. If the bars don't show, read it out instead: "the AI found '___' furthest from the word".)*
 
 **1:50 — How (10 s) + close**
 > "All on Supabase: **Anonymous Auth**, so you joined with a PIN and no sign-up; **Realtime** for the lobby, the phases and the votes on every phone; an **Edge Function** running the gte-small embedding model, with no external AI key; **pgvector** for the similarity; and **Row Level Security** plus a hidden word bank, so you can't read the word from the dev tools. Each phone only ever sees its own role. FAKER: you can fool your friends, but can you fool the vectors?"
