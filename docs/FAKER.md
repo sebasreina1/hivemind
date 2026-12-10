@@ -85,7 +85,10 @@ export const rpc = { createGame, joinGame(pin,name,color), startRound(id), myRol
 export async function submitClue(gameId, round, clue)   // insert + invoke 'clue'; returns {error?}
 export async function vote(gameId, round, suspectId)
 export async function loadPlayers(gameId), loadClues(gameId, round)
-export function watchGame(gameId, { onGame, onPlayers, onClues, onVotes, onPresence })  // returns channel
+export function watchGame(gameId, { onGame, onPlayers, onClues, onVotes, onVoted, onPresence, presence })  // returns channel
+// vote() broadcasts 'voted' {uid} on the game channel (votes are RLS-private): call watchGame BEFORE vote().
+export function h(tag, props, ...kids)   // DOM helper, text always as textContent
+export function secondsLeft(ts), myId(), getGame(id), myVote(gameId, round), COLORS
 ```
 Views receive `(root, ctx)` and re-render on every event. Use `textContent` for user text (never innerHTML with data).
 

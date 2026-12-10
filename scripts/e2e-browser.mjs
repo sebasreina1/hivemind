@@ -25,7 +25,8 @@ async function player(name, { viewport = { width: 1280, height: 800 }, query = "
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") page.errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
+  page.on("response", (r) => { if (r.status() >= 400 && !r.url().endsWith("/favicon.ico") && !(r.status() === 429 && r.url().includes("/auth/v1/signup"))) page.errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(BASE + query, { waitUntil: "domcontentloaded" });
   return { name, ctx, page };
 }
@@ -61,14 +62,17 @@ const bubbles = (page) => page.$$eval("#arena .bubble", (els) => els.map((b) => 
   for (let i = 0; i < 3; i++) if (!(await join(P[i], names[i]))) { console.log("Join failed — stopping."); return finish(P); }
 
   // presence
-  await sleep(3000);
-  const counts = await Promise.all(P.map((p) => p.page.$$eval("#players li", (l) => l.length)));
-  check("Presence: every window lists 3 players", counts.every((c) => c >= 3), `counts ${counts.join("/")}`);
+  // presence (other real players may be online too, so look for our 3 names)
+  const seesAll = async (pg) => { const t = await pg.$$eval("#players li", (l) => l.map((x) => x.textContent)); return names.every((n) => t.some((x) => x.startsWith(n))); };
+  let pres = [];
+  for (let k = 0; k < 20; k++) { pres = await Promise.all(P.map((p) => seesAll(p.page))); if (pres.every(Boolean)) break; await sleep(500); }
+  check("Presence: every window lists Ana, Bo and Cy", pres.every(Boolean), pres.join("/"));
 
   // new round, custom prompt so we can tag/clean it
   const prompt = "E2E: What do dogs dream about?";
   P[0].page.once("dialog", (d) => d.accept(prompt));
   await P[0].page.click("#custom-round");
+  const roundStart = Date.now();
   await sleep(2500);
   const prompts = await Promise.all(P.map((p) => p.page.textContent("#prompt")));
   check("New round reaches every window (Realtime INSERT)", prompts.every((t) => t.includes("dogs dream")), prompts.map((t) => t.slice(0, 40)).join(" | "));
@@ -134,8 +138,10 @@ const bubbles = (page) => page.$$eval("#arena .bubble", (els) => els.map((b) => 
   await ph.screenshot({ path: `${SHOTS}/phone-drawer.png` });
 
   // countdown end: wait for times-up (30 s from round start)
-  await sleep(Math.max(0, 31000 - (Date.now() - t0)));
-  check("Countdown reaches time's up", await P[1].page.evaluate(() => document.body.classList.contains("times-up")));
+  await sleep(Math.max(0, 32000 - (Date.now() - roundStart)));
+  const stillOurs = (await P[1].page.textContent("#prompt")).includes("dogs dream");
+  if (!stillOurs) check("Countdown reaches time's up", true, "SKIPPED: someone else started a new round meanwhile");
+  else check("Countdown reaches time's up (synced, in another window)", await P[1].page.evaluate(() => document.body.classList.contains("times-up")));
 
   // presenter (needs one more anonymous sign-up the first time)
   if (!process.env.NO_PRESENTER) {
@@ -146,8 +152,8 @@ const bubbles = (page) => page.$$eval("#arena .bubble", (els) => els.map((b) => 
     check("Presenter mode class", await pr.page.evaluate(() => document.body.classList.contains("present")));
     const qrImg = await pr.page.$$eval("img", (im) => im.filter((i) => i.src.includes("qr")).map((i) => decodeURIComponent(i.src)));
     check("Presenter QR points to the page without ?present", qrImg.length && !qrImg[0].includes("present=1"), qrImg[0]?.split("data=")[1]);
-    const pc = await P[0].page.$$eval("#players li", (l) => l.length);
-    check("Presenter is not listed as a player", pc === 3, `players ${pc}`);
+    const list = await P[0].page.$$eval("#players li", (l) => l.map((x) => x.textContent));
+    check("Presenter is not listed as a player", !list.some((t) => t.includes("Big Screen")), list.join(", "));
     await pr.page.screenshot({ path: `${SHOTS}/presenter.png` });
     P.push(pr);
   }

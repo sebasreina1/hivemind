@@ -25,7 +25,8 @@ jobs:
         run: for f in js/*.js; do node --check --input-type=module < "$f" && echo "ok $f"; done
       - name: index.html references exist
         run: |
-          for ref in css/style.css js/main.js; do grep -q "$ref" index.html || { echo "missing $ref"; exit 1; }; test -f "$ref"; done
+          for ref in $(grep -oE '(src|href)="[^"#?:]+\.(js|css)"' index.html | sed -E 's/.*="([^"]+)"/\1/' | grep -v '^config.js$'); do
+            test -f "$ref" && echo "ok $ref" || { echo "::error::index.html references missing file $ref"; exit 1; }; done
       - name: No secrets in client code
         run: |
           if grep -rniE 'service_role|sb_secret_|SUPABASE_SERVICE' index.html js css; then
