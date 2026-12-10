@@ -1,38 +1,38 @@
-# HIVEMIND — demo checklist and fallback plans
+# FAKER: demo checklist and fallback plans
 
-Live site: https://sebasreina1.github.io/hivemind/ · Presenter: https://sebasreina1.github.io/hivemind/?present=1
+Live: https://sebasreina1.github.io/hivemind/ · Host screen: https://sebasreina1.github.io/hivemind/?host · Players: QR or `/?pin=ABCD`
 
 ## T−30 min
-- [ ] **Auth rate limit raised** (issue #1). Supabase allows only **30 anonymous sign-ups per hour per IP**, and venue Wi-Fi is one IP. Check: Dashboard → Authentication → Rate Limits → anonymous sign-ins ≥ 500. Otherwise the room is locked out after ~30 joins.
-- [ ] Don't run `scripts/e2e-*.sh` or open new incognito windows after this point: every one uses a sign-up.
-- [ ] `main` is green in Actions, and the deployed `js/main.js` matches `main` (Pages can lag 1–2 min after a push).
-- [ ] Delete test data: `npx supabase db query --remote --yes "delete from public.rounds where prompt like 'E2E:%'"`. The game always opens on the newest round, and a test round on the big screen looks bad.
-- [ ] Warm up `embed`: play one round on the projector laptop and your phone, so the first answer at the demo isn't a cold start.
+- [ ] **Anonymous sign-up limit raised** (issue #1). The default is ~30/h per IP, and the whole room shares the venue Wi-Fi IP. Check under Dashboard → Authentication → Rate Limits: anonymous ≥ 500/h.
+- [ ] `main` green in Actions. The deployed `js/app.js` matches `main` (Pages lags 1–2 min).
+- [ ] `bash scripts/e2e-api.sh` → ALL PASSED. It reuses 3 cached sessions, so no new sign-ups. Don't open new incognito windows after this.
+- [ ] Warm up the `clue` function: play one full round (host + 2 windows + phone), so the first clue at the demo isn't a cold start (~5–10 s).
+- [ ] Word bank has embeddings for the demo words, or the first round computes them; the warm-up round covers this.
 
 ## T−5 min (projector laptop)
-- [ ] Chrome, normal window (not incognito: the session must survive a reload), zoom 100%, full screen (⌃⌘F).
-- [ ] Open `?present=1`. It joins by itself as "🖥️ Big Screen" and shows the big QR.
-- [ ] Click once on the page to unlock sound. Check that 🔊 is on and the laptop volume is up.
-- [ ] Do Not Disturb on. Close Slack/mail. Turn off any VPN.
-- [ ] Phone (your own player) joined on mobile data, **not** venue Wi-Fi, as backup.
-- [ ] Have the first prompt ready (see PITCH.md). Starting it with ✍️ gives a fresh round and starts the 30 s countdown for everyone.
+- [ ] Chrome, normal window (not incognito: the host session must survive a reload), zoom 100 %, full screen (⌃⌘F).
+- [ ] Open `/?host` → **Create game**. The lobby shows the QR and the PIN.
+- [ ] Click once on the page so sound can play. Laptop volume up.
+- [ ] Do Not Disturb on. Slack/mail closed. VPN off.
+- [ ] Your phone joined **on mobile data** with the PIN. That makes the 3rd player if only 2 judges join (`start_round` needs ≥ 3 players).
 
 ## During the demo
-- Press `Q` on the presenter to hide the QR once people have joined.
-- Start a new round with 🎲 or ✍️. The countdown only runs for players who are already in when the round starts, so wait ~20 s for scans before starting.
-- Meld (HIVEMIND! stamp) needs **3+ answers** and sync ≥ 80 %. Don't promise it: it happens only when the room really agrees.
+- Don't start the round until the judges' names are in the lobby. Players who join late only get a role next round.
+- The host screen drives the timers (45 s clue, 30 s vote). **Don't reload the host mid-phase.** If you have to, the timers come back from `phase_ends_at`.
+- Reveal: give the podium animation a second, then point at the AI's accusation.
 
 ## Fallbacks
 | Problem | Sign | Plan B |
 |---|---|---|
-| Venue Wi-Fi blocks / is slow | Join spins, no bubbles | Laptop on phone hotspot. Tell the room to use mobile data. |
-| Rate limit hit (429) | Join screen shows "Request rate limit reached" | Raise the limit in the Dashboard (30 s). Meanwhile play with the people already in. |
-| QR image doesn't load | Empty white box | The QR comes from api.qrserver.com (external). Read the short URL under it out loud: `sebasreina1.github.io/hivemind` |
-| `embed` slow or failing | Bubbles stay dotted ("thinking…") | Wait 5 s (cold start). If it still fails: Dashboard → Edge Functions → embed → Logs. Keep talking: the pitch works without the scores. |
-| GitHub Pages down | 404 / old version | `npx serve .` on the laptop + hotspot. Phones can't reach localhost, so play from 3 laptop windows (2 incognito) instead. |
-| Projector shows a stale round | Old prompt on screen | 🎲 for a new round. |
-| Total failure | — | Screenshots in `docs/` (taken by `scripts/e2e-browser.mjs`) + explain the idea with the slide/pitch. |
+| Venue Wi-Fi blocks / slow | Phones stuck on "joining" | Laptop on phone hotspot. Tell the room to use mobile data. |
+| Sign-up limit (429) | Player sees a rate-limit message | Raise the limit in the Dashboard (30 s). Meanwhile, the people already in keep playing. |
+| QR doesn't scan / doesn't load | — | Read the PIN out loud: open `sebasreina1.github.io/hivemind` and type it. |
+| < 3 players | Start button refuses | Join from your phone and a laptop incognito window. |
+| `clue` slow / fails | Clue stays without a similarity | Carry on to the vote. The humans still play, and the AI just has fewer clues. Logs: Dashboard → Edge Functions → clue. |
+| Host stuck in a phase | Timer at 0, nothing happens | Reload `/?host` (same session = still host). If it's still stuck, create a new game: everyone re-joins with the new PIN in ~20 s. |
+| GitHub Pages down | 404 / old version | `npx serve .` + hotspot. Phones can't reach localhost, so play with 3 windows on the laptop (2 incognito). |
+| Total failure | — | Screenshots in `/tmp/hm-shots*` (from the scripts) + explain the game with the pitch. |
 
 ## After the hackathon
-- Lower the anonymous sign-up rate limit again.
-- Rotate the database password and delete the `sbp_` access token: both were shared in a chat.
+- Lower the anonymous sign-up limit again.
+- Rotate the database password and delete the `sbp_` access token (both were shared in a chat).

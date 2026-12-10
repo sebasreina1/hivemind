@@ -1,42 +1,47 @@
-# HIVEMIND — 2-minute pitch
+# FAKER: 2-minute pitch
 
-Setup before you speak: projector on `?present=1` with the big QR showing (see DEMO.md). Your phone in your hand, already joined.
+> One of you doesn't know the secret word. Give a one-word clue, blend in, and catch the faker.
+> An AI detective knows the word, and it's voting too.
+
+Setup before you speak: projector on `/?host` with the game created. The **lobby** shows the big QR and the 4-letter PIN. Your phone is already joined, so there's a 3rd player even if only 2 judges join. See DEMO.md.
 
 ## Script (≈2:00)
 
-**0:00 — Hook (to the judges, 15 s)**
-> "Quick question for you, judges: *what do dogs dream about?* Don't say it out loud. Hold that thought, because in 30 seconds a computer is going to tell you whether you think like everyone else in this room… or whether you're the weirdo."
+**0:00 — Hook (15 s), straight to the judges**
+> "Judges, phones out. Scan this. You're about to play. One of you is going to get a secret word… and one of you won't. That person is the **faker**, and your job is to catch them."
 
-**0:15 — Scan (20 s)**
-> "Scan the QR. No sign-up, no app: type a name and you're in."
+*(Wait for the judges' names in the lobby: 10–20 s. Read their names out loud. It gets a laugh and makes sure they're in.)*
 
-*(Point at the player list filling up. Wait for 4–5 names, press `Q` to hide the QR, click ✍️ and type the first prompt. The 30 s countdown starts on every phone.)*
+**0:30 — Clue phase (45 s timer on the screen)**
+> "Look at your phone. Everyone has the word except one of you, who only gets the category. Type **one word** that proves you know it, but don't make it too obvious, or the faker learns the word."
 
-**0:35 — Play (30 s)**
-> "Everyone answer. Thirty seconds. Go."
+*(While they type, point at the "who submitted" ticks on the projector.)*
 
-*(While they type, talk over the bubbles dropping into the arena.)*
-> "Every answer you buzz becomes a 384-number vector, an embedding, computed on Supabase's Edge Runtime. No OpenAI key, no external AI API."
+**1:15 — Vote (30 s, but move on as soon as everyone has voted)**
+> "All the clues are on the screen. Who's faking? Tap them."
 
-**1:05 — The reveal (25 s)**
-> "Now the trick. We take all your vectors and run one line of SQL: `avg(embedding)`. That average *is* the hive's mind. Literally: the centroid of everything this room thinks. Every answer is placed by its cosine distance to it. Middle of the arena: 👑 you ARE the hivemind. Out on the rim: 👽 the weirdo."
+**1:30 — Reveal (20 s): the twist**
+> "Here's the faker… *(podium animation)* …and here's our **AI detective**. It knew the word all along. It turned every clue into an embedding, a vector of 384 numbers, on Supabase's Edge Runtime, and measured how close each clue is to the secret word. The clue furthest from the word gets accused. Today the AI said ___. Did it beat you?"
 
-*(Read out the 👑 and the 👽 from the awards panel. Expect laughs at the 👽.)*
+*(Point at the similarity bars next to each clue.)*
 
-**1:30 — How (20 s)**
-> "It's one static page plus Supabase, and we used most of it: **Anonymous Auth** so you joined in one tap; **Realtime**: Presence for who's here, Broadcast for live cursors, emoji and the synced countdown, and Postgres Changes to drop every bubble on every screen; **Edge Functions** running the gte-small model; **pgvector** for `avg` and cosine distance; and **Row Level Security** so nobody can fake their own embedding to crown themselves. We tried."
+**1:50 — How (10 s) + close**
+> "All on Supabase: **Anonymous Auth**, so you joined with a PIN and no sign-up; **Realtime** for the lobby, the phases and the votes on every phone; an **Edge Function** running the gte-small embedding model, with no external AI key; **pgvector** for the similarity; and **Row Level Security** plus a hidden word bank, so you can't read the word from the dev tools. Each phone only ever sees its own role. FAKER: you can fool your friends, but can you fool the vectors?"
 
-**1:50 — Close (10 s)**
-> "HIVEMIND: the first party game where the judge is the average of everyone. One more round? *(click 🎲)*"
+## 5 words for the demo
+Pick words with an obvious category, so the faker can bluff from it, and lots of one-word clues, so innocents have choices. These are a first list; they get verified in a real round when the word bank is live (docs/TEST.md).
 
-## Prompts that work (tested)
-Filled in from real rounds. See docs/TEST.md for the raw results.
+| Word | Category | Innocent clues that score high | A good faker bluff |
+|---|---|---|---|
+| volcano | Nature | lava, eruption, magma | mountain |
+| pirate | People | treasure, parrot, ship | captain |
+| pizza | Food | cheese, slice, pepperoni | Italian |
+| vampire | Monsters | blood, fangs, Dracula | night |
+| snowman | Winter | carrot, frosty, scarf | cold |
 
-1. _(pending test)_
-2. _(pending test)_
-3. _(pending test)_
+Fun to watch: the bluff is usually *close to the category* but *far from the word*. That's exactly the gap the AI detective measures.
 
 ## If someone asks
-- **"Is it really AI?"** gte-small sentence embeddings (384 dims) running inside the Edge Function with `Supabase.ai.Session`, then pgvector in Postgres. No LLM, so no prompt to game.
-- **"Can I cheat?"** Clients can't write the `embedding` column (column-level grants + RLS), and `embed` only processes your own answer. Tested: both return 403.
-- **"Why does 'sync' sometimes stay low?"** Sync is the mean similarity to the centroid. A room that agrees goes ≥80 % and the screen melds ("HIVEMIND!").
+- **"Can I cheat by reading the network tab?"** The word bank has no client access at all. The word is never in the `games` row. `my_role` gives each player only their own role, and the faker gets no word, only the category. Covered by `scripts/e2e-api.sh`.
+- **"Is the AI an LLM?"** No: sentence embeddings (gte-small, 384 dims) and a cosine similarity. It can't be prompt-injected, and it's fast (~1 s).
+- **"What if the AI is wrong?"** That's the game: the faker gets +100 more when the AI accuses someone else.
