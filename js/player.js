@@ -9,7 +9,7 @@ const S = {
   game: null, me: null, players: [], clues: [],
   role: null, roleRound: 0,
   myClue: null, myVote: null, busy: false, error: "",
-  channel: null, timer: 0, celebrated: 0,
+  channel: null, timer: 0, celebrated: 0, poll: 0,
   pin: "", draftName: null, draftClue: "", showPin: false,
 };
 
@@ -78,6 +78,16 @@ async function joinFlow(pin, name, color, silent) {
       onClues: async (x) => { S.clues = Array.isArray(x) ? x : (await call(loadClues(gameId, S.game.round))) || []; draw(); },
       presence: { name: me.name, color: me.color },
     });
+    // Safety net: Realtime can drop events (late subscribe, phone screen locked). Re-check the game row.
+    clearInterval(S.poll);
+    const check = async () => {
+      try {
+        const g = await getGame(gameId);
+        if (g.phase !== S.game?.phase || g.round !== S.game?.round) onGame(g);
+      } catch { /* offline for a moment: next tick */ }
+    };
+    S.poll = setInterval(check, 2500);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
     sfx.join();
     await onGame(game, true);
   } catch (e) {
@@ -98,6 +108,7 @@ async function onGame(g, initial = false) {
   const prev = S.game;
   S.game = { ...S.game, ...g };
   const roundChanged = !prev || prev.round !== S.game.round || initial;
+  if (prev && prev.phase !== S.game.phase) S.players = (await loadPlayers(S.game.id)) || S.players;
   if (roundChanged && S.game.phase !== "lobby") {
     S.myClue = null; S.myVote = null; S.clues = []; S.draftClue = "";
   }
@@ -295,6 +306,7 @@ function celebrate() {
   S.celebrated = res.round;
   const me = (res.scores || []).find((s) => s.user_id === S.uid);
   if (me) S.me = { ...S.me, score: me.score };
-  if ((me?.delta ?? 0) > 0) { sfx.fanfare(); confetti(); navigator.vibrate?.([60, 40, 120]); }
-  else { sfx.sting(); navigator.vibrate?.(200); }
+  const buzz = (p) => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(p); } catch { /* no vibration */ } };
+  if ((me?.delta ?? 0) > 0) { sfx.fanfare(); confetti(); buzz([60, 40, 120]); }
+  else { sfx.sting(); buzz(200); }
 }
