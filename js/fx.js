@@ -77,7 +77,13 @@ export const sfx = {
  * Animated podium: reveals 3rd, then 2nd, then 1st (drumroll → fanfare + confetti).
  * scores: [{name, color, score, delta?}] ordered by score desc (last_result.scores). Resolves when done.
  */
+let podiumKey = "", podiumStart = 0;
 export function podium(el, scores = [], { stepMs = 1100 } = {}) {
+  // Hosts redraw on every event: same scores again → jump to where the running animation should be, never restart it.
+  const key = JSON.stringify(scores.slice(0, 3).map((s) => [s.user_id ?? s.name, s.score]));
+  const again = key === podiumKey;
+  if (!again) { podiumKey = key; podiumStart = performance.now(); }
+  const elapsed = performance.now() - podiumStart;
   el.replaceChildren();
   el.classList.add("podium");
   const top = scores.slice(0, 3);
@@ -113,6 +119,16 @@ export function podium(el, scores = [], { stepMs = 1100 } = {}) {
       setTimeout(() => { for (const n of [c.who, c.pts]) { n.style.opacity = "1"; n.style.transform = "none"; } }, 350);
     };
     const seq = [2, 1, 0].filter((r) => cols[r]);
+    const instant = (rank) => { const c = cols[rank]; c.block.style.transition = "none"; c.block.style.height = c.h;
+      for (const n of [c.who, c.pts]) { n.style.transition = "none"; n.style.opacity = "1"; n.style.transform = "none"; } };
+    if (again) {
+      // ranks whose reveal moment already passed appear at once; the rest keep their original schedule
+      const left = [];
+      seq.forEach((rank, i) => { const at = i * stepMs + (rank === 0 ? 1000 : 0); (elapsed >= at ? instant(rank) : left.push([rank, at - elapsed])); });
+      left.forEach(([rank, wait]) => setTimeout(() => { reveal(rank); if (rank === 0) resolve(); }, wait));
+      if (!left.length) resolve();
+      return;
+    }
     seq.forEach((rank, i) => setTimeout(() => {
       if (rank === 0) { sfx.drum(); setTimeout(() => { reveal(0); sfx.fanfare(); confetti(); resolve(); }, 1000); }
       else { reveal(rank); sfx.pop(); }

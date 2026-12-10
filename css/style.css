@@ -164,7 +164,8 @@ body.host #screen, #screen.host { max-width: none; height: 100dvh; padding: 3vh 
 /* ───────── clues (host vote / reveal) ─────────
    <div class="clues"><div class="clue" style="--c:#hex"><div class="who">Ana</div><div class="text">ORBIT</div>
      <div class="votes">2</div><div class="sim" style="--s:.8"><i></i></div></div></div> */
-.clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 22px 18px; padding: 12px 12px 0 0; }
+.clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 22px 18px; padding: 12px 12px 0 0;
+  align-content: start; align-items: start; }
 .clue { --c: var(--mustard); position: relative; background: var(--paper); color: var(--ink); border: 3px solid var(--ink);
   border-radius: 14px; padding: 14px 16px 12px; box-shadow: 6px 6px 0 var(--ink); animation: deal .45s cubic-bezier(.3,1.4,.5,1) both; }
 .clue:nth-child(odd) { rotate: -1.2deg; } .clue:nth-child(even) { rotate: 1deg; }
@@ -271,14 +272,15 @@ body.host, .host { --fs: clamp(18px, 1.6vw, 34px); }
 :is(body.host, .host) .chip::before { width: 1.1em; height: 1.1em; }
 :is(body.host, .host) .chips { gap: 16px; }
 :is(body.host, .host) .card { padding: clamp(18px, 2vw, 40px); }
-:is(body.host, .host) .qr { width: min(34vw, 56vh); padding: 1.2vw; }
+:is(body.host, .host) .qr { width: min(28vw, 42vh); padding: 1vw; }
+:is(body.host, .host) .pin { font-size: min(8vw, 15vh); }
 :is(body.host, .host) .podium { height: 48vh; padding-top: 8vh; }
 :is(body.host, .host) .clues { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21vw), 1fr)); gap: 3vh 2vw; }
 :is(body.host, .host) .vote-list { grid-template-columns: repeat(auto-fill, minmax(22vw, 1fr)); }
 :is(body.host, .host) .banner { font-size: clamp(20px, 2vw, 40px); }
 /* host lobby: <div class="lobby"><div class="join-box">.pin-label .pin .qr .url</div><div class="roster">.h2 .chips</div></div> */
 .lobby { display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; min-height: 0; flex: 1; }
-.join-box { display: grid; justify-items: center; gap: 2vh; }
+.join-box { display: grid; justify-items: center; gap: 2.4vh; min-height: 0; }
 .roster { align-self: stretch; display: flex; flex-direction: column; gap: 2vh; min-height: 0; overflow: auto; padding: 12px; }
 .count { font-family: var(--display); color: var(--mustard); }
 

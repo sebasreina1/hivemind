@@ -149,11 +149,17 @@ function reveal() {
         h("p.kicker", {}, "🤖 The AI detective accused"),
         h("div.ai-name", {}, r.ai_suspect?.name ?? "nobody"),
         h("p", {}, r.ai_correct ? "…and it was RIGHT." : "…and it was WRONG."),
-        h("ul.sim-list", {}, r.clues.map((c) =>
-          h("li", { "--c": c.color, "--w": `${Math.round(Math.max(0, c.similarity ?? 0) * 100)}%` },
+        h("ul.sim-list", {}, r.clues.map((c) => {
+          // gte-small similarities bunch up (0.75–0.85): stretch between the closest and furthest clue
+          const sims = r.clues.map((x) => x.similarity ?? 0);
+          const lo = Math.min(...sims), hi = Math.max(...sims);
+          const pct = hi - lo < 1e-6 ? 100 : Math.round(12 + 88 * (((c.similarity ?? 0) - lo) / (hi - lo)));
+          const isSuspect = c.user_id === r.ai_suspect?.user_id;
+          return h("li" + (isSuspect ? ".suspect" : ""), { "--c": c.color, "--w": pct + "%" },
             h("span.sim-name", {}, `${c.name}: “${c.clue}”`),
-            h("span.sim-bar", {}),
-            h("span.sim-votes", {}, `${c.votes} 🗳`)))))),
+            h("span.sim-track", {}, h("span.sim-bar", { style: { width: pct + "%", background: c.color, display: "block", height: "100%" } })),
+            h("span.sim-votes", {}, `${c.votes} 🗳`));
+        })))),
     podium,
     h("button.btn.btn-primary.btn-xl", { onclick: start, disabled: S.busy }, "Next round ▶"));
 }
