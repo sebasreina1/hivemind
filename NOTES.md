@@ -68,3 +68,11 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - Proyecto `svycyyhtbstdkomtnvgm` (us-east-2). `config.js` (gitignored) creado en main y en los 3 worktrees.
 - Migraciones `init` + `hardening` aplicadas vía session pooler `aws-0-us-east-2.pooler.supabase.com:5432` (usuario `postgres.svycyyhtbstdkomtnvgm`). La contraseña NO va en el repo.
 - Pendiente: Anonymous sign-ins (dashboard) y `functions deploy embed` (necesita `supabase login` / access token).
+### Re-revisión con supabase-postgres-best-practices (migración `20261210020000_review_fixes.sql`)
+- Grants por columna + `user_id` por defecto: correcto, sin cambios. Postgres solo comprueba los privilegios de las columnas que nombra el INSERT; los defaults se rellenan igual, y el identity `id` no necesita USAGE del sequence. `RETURNING` (`.select()`) usa el grant de select.
+- Triggers de rate limit / ronda cerrada: pasan de `security definer` a `security invoker` + `search_path = ''` (regla del skill). Solo leen `rounds`, que `authenticated` ya puede leer.
+- Las políticas usan `(select auth.uid())` / `(select realtime.topic())` (rendimiento RLS).
+- Las políticas de `realtime.messages` **solo aplican a canales privados**: sin `private: true` en `js/main.js`, Broadcast y Presence siguen abiertos a cualquiera con la anon key. Petición al líder sin cambios (ver arriba).
+- Índice FK `answers(user_id)`; se elimina `answers_round_idx` porque `unique(round_id, user_id)` ya lo cubre.
+- `hall_of_fame`: `HAVING count(*) >= 3`, igual que la regla 3+ de los premios en la UI. La firma no cambia.
+- Sigue sin ejecutarse contra el proyecto: pendiente de la MCP/keys (`svycyyhtbstdkomtnvgm`). Plan: aplicar las 3 migraciones, `get_advisors` (security + performance), desplegar `embed` y probar en 2 ventanas.
