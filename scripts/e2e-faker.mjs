@@ -46,7 +46,7 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
     await p.page.waitForSelector("#p-name", { timeout: 15000 });
     await p.page.fill("#p-name", p.name);
     await p.page.click("form.join button[type=submit]");
-    const ok = await p.page.waitForSelector(".card.lobby", { timeout: 15000 }).then(() => true, () => false);
+    const ok = await p.page.waitForSelector("section.waiting", { timeout: 15000 }).then(() => true, () => false);
     check(`${p.name} joins from the QR link (PIN prefilled)`, ok, ok ? "" : await text(p.page, ".error"));
   }
   await host.page.waitForFunction(() => document.querySelectorAll(".lobby-panel .chip").length >= 3, null, { timeout: 10000 }).catch(() => {});
@@ -57,9 +57,9 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   await host.page.click("text=Start game");
   const roles = [];
   for (const p of P) {
-    await p.page.waitForSelector(".secret", { timeout: 15000 }).catch(() => {});
-    const faker = await p.page.locator(".secret.faker").count() > 0;
-    roles.push({ p, faker, word: faker ? null : (await text(p.page, ".secret strong"))?.trim(), cat: await text(p.page, ".category b") });
+    await p.page.waitForSelector(".role-card", { timeout: 15000 }).catch(() => {});
+    const faker = await p.page.locator(".role-card.faker-card").count() > 0;
+    roles.push({ p, faker, word: faker ? null : (await text(p.page, ".role-card .word"))?.trim(), cat: await text(p.page, ".role-card .category") });
   }
   console.log("     roles:", roles.map((r) => `${r.p.name}=${r.faker ? "FAKER" : r.word}`).join(", "), "· category", roles[0].cat);
   check("Every phone gets a role screen", roles.every((r) => r.faker || r.word));
@@ -67,7 +67,7 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   const word = roles.find((r) => !r.faker)?.word;
   check("Innocents share the word; faker sees only the category", roles.filter((r) => !r.faker).every((r) => r.word === word) && roles.every((r) => r.cat));
   check("Host shows clue phase + timer", (await host.page.locator(".phase-clue .timer").count()) > 0, await text(host.page, ".timer"));
-  check("Phone shows the timer", /\d+s/.test((await text(P[0].page, ".p-timer")) || ""), await text(P[0].page, ".p-timer"));
+  check("Phone shows the timer", /\d+/.test((await text(P[0].page, ".p-timer")) || ""), await text(P[0].page, ".p-timer"));
   const fakerShot = roles.find((r) => r.faker).p.page;
   await fakerShot.screenshot({ path: `${SHOTS}/3-faker-phone.png` });
   await P[2].page.screenshot({ path: `${SHOTS}/3-phone-clue.png` });
@@ -78,7 +78,7 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   await inn0.p.page.fill("#p-clue", word);
   await inn0.p.page.click("form.clue-form button[type=submit]");
   await sleep(3000);
-  const err6 = await text(inn0.p.page, ".card.clue .error");
+  const err6 = await text(inn0.p.page, ".error");
   const stillInput = await inn0.p.page.locator("#p-clue").count();
   check("#6 phone rejects the secret word as a clue and lets you retry", !!err6 && stillInput > 0, err6 || "accepted");
   await inn0.p.page.screenshot({ path: `${SHOTS}/3-phone-secret-word.png` });
@@ -99,9 +99,9 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   // ---- vote ----
   const fakerName = roles.find((r) => r.faker).p.name;
   for (const r of roles) {
-    await r.p.page.waitForSelector(".card.vote button.chip", { timeout: 15000 }).catch(() => {});
+    await r.p.page.waitForSelector(".vote-btn", { timeout: 15000 }).catch(() => {});
     const target = r.faker ? roles.find((x) => !x.faker).p.name : fakerName;
-    await r.p.page.locator(".card.vote button.chip", { hasText: target }).first().click().catch((e) => console.log("     vote click failed:", e.message));
+    await r.p.page.locator(".vote-btn", { hasText: target }).first().click().catch((e) => console.log("     vote click failed:", e.message));
   }
   await P[2].page.screenshot({ path: `${SHOTS}/5-phone-vote.png` });
   const t1 = Date.now();
@@ -117,8 +117,10 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   console.log("     similarity bars:", bars.join(" | "));
   const widths = bars.map((b) => parseInt(b.split(" ").pop()));
   check("#7 similarity bars are visibly different (spread ≥ 20 points)", Math.max(...widths) - Math.min(...widths) >= 20, widths.join("/"));
-  const drawn = await host.page.$$eval(".sim-list .sim-bar", (b) => b.map((x) => Math.round(x.getBoundingClientRect().width)));
-  check("#7 bars are actually drawn (px > 0)", drawn.length === 3 && drawn.every((w) => w > 0), drawn.join("/") + " px");
+  const drawn = await host.page.$$eval(".sim-list .sim-bar", (b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  check("#7 bars are actually visible (width and height > 0)", drawn.length === 3 && drawn.every(([w, h]) => w > 0 && h >= 4), drawn.map(([w, h]) => `${w}×${h}`).join(" / ") + " px");
+  const podY = await host.page.$eval(".podium-box", (e) => e.getBoundingClientRect().top).catch(() => 9999);
+  check("#8 podium starts above the fold at 1080p", podY < 1080 - 200, Math.round(podY) + " px");
   check("#7 AI suspect row is highlighted", (await text(host.page, ".sim-list li.suspect .sim-name"))?.startsWith(fakerName), await text(host.page, ".sim-list li.suspect .sim-name"));
   // #8: reveal names are big; lobby fits on 1080p was checked at the start
   const fs = await host.page.$eval(".faker-name", (e) => parseFloat(getComputedStyle(e).fontSize)).catch(() => 0);
@@ -127,15 +129,15 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   await sleep(1500);
   await host.page.screenshot({ path: `${SHOTS}/6-host-reveal.png` });
   for (const r of roles) {
-    const hl = await r.p.page.waitForSelector(".card.result .headline", { timeout: 10000 }).then((e) => e.textContent(), () => null);
-    const d = await text(r.p.page, ".card.result .delta");
-    check(`${r.p.name} result: ${r.faker ? "Busted, +0" : "Faker caught, +100"}`, r.faker ? /Busted/.test(hl) && d === "+0" : /caught/.test(hl) && d === "+100", `${hl} ${d}`);
+    const hl = await r.p.page.waitForSelector("section.result .stamp", { timeout: 10000 }).then((e) => e.textContent(), () => null);
+    const d = (await text(r.p.page, "section.result .delta"))?.trim();
+    check(`${r.p.name} result: ${r.faker ? "Busted, +0" : "Faker caught, +100"}`, r.faker ? /BUSTED/i.test(hl) && d === "+0" : /CAUGHT/i.test(hl) && d === "+100", `${hl} ${d}`);
   }
   await P[2].page.screenshot({ path: `${SHOTS}/6-phone-result.png` });
 
   // ---- next round ----
   await host.page.click("text=Next round");
-  const r2 = await P[0].page.waitForSelector(".secret", { timeout: 15000 }).then(() => true, () => false);
+  const r2 = await P[0].page.waitForSelector(".role-card", { timeout: 15000 }).then(() => true, () => false);
   check("Next round starts on the phones", r2, await text(host.page, ".round"));
 
   // ---- phone layout ----
