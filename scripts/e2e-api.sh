@@ -5,6 +5,7 @@ U=$(sed -nE 's/.*url: "([^"]+)".*/\1/p' "$(dirname "$0")/../config.js")
 K=$(sed -nE 's/.*key: "([^"]+)".*/\1/p' "$(dirname "$0")/../config.js")
 tok() { curl -s -X POST "$U/auth/v1/signup" -H "apikey: $K" -H "Content-Type: application/json" -d '{}' | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["access_token"],d["user"]["id"])'; }
 read T1 ID1 <<<"$(tok)"; read T2 ID2 <<<"$(tok)"; read T3 ID3 <<<"$(tok)"
+[ -n "$T1" ] && [ -n "$T2" ] && [ -n "$T3" ] || { echo "Anonymous sign-up failed (enabled? auth rate limit per IP? wait a few minutes)"; exit 1; }
 RID=$(curl -s "$U/rest/v1/rounds" -H "apikey: $K" -H "Authorization: Bearer $T1" -H "Content-Type: application/json" -H "Prefer: return=representation" \
   -d "{\"prompt\":\"E2E: What do dogs dream about?\",\"created_by\":\"$ID1\"}" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d[0]["id"] if isinstance(d,list) else d)')
 echo "round: $RID"
