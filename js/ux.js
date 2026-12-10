@@ -84,12 +84,12 @@ new MutationObserver(() => {
 // new round → reset feedback
 new MutationObserver(() => {
   const label = $("#prompt small")?.textContent || "";
-  if (!label || label === roundLabel) return;
+  if (!/\d/.test(label) || label === roundLabel) return;   // skip the "Round —" placeholder
   const wasSet = !!roundLabel;
   roundLabel = label;
   submitted = false; lastVerdict = "";
   if (wasSet) toast("🎲 new question!", { ms: 1800 });
-  dispatchEvent(new CustomEvent("ux:round", { detail: { label } }));
+  dispatchEvent(new CustomEvent("ux:round", { detail: { label, initial: !wasSet } }));
 }).observe($("#prompt"), { childList: true, subtree: true, characterData: true });
 
 // ---------- presenter mode (?present=1) ----------
