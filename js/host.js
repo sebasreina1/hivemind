@@ -1,26 +1,40 @@
-// FAKER host / projector screens. Drives the phases; timers live here.
-import { rpc, runBots, getGame, loadPlayers, loadClues, watchGame, secondsLeft, h } from "./api.js";
+// FAKER party host: the big screen. Drives the phases (timers live here) and the host can PLAY too,
+// from this same screen: hold-to-peek role card (the word never stays on the big screen), clue input,
+// and tap-to-accuse on the evidence cards.
+//
+// Layout: #screen > .hs  =  .hs-stage (re-rendered on every realtime event)  +  .hs-dock (the host-player
+// panel, rebuilt only when phase/round changes so typing is never interrupted).
+import { playReveal } from "./reveal.js";
+import { rpc, runBots, getGame, loadPlayers, loadClues, watchGame, secondsLeft, submitClue, vote, myId, COLORS, h } from "./api.js";
 
 let fx = {};
-import("./fx.js").then((m) => (fx = m)).catch(() => {});   // UX module; host works without it
+import("./fx.js").then((m) => (fx = m)).catch(() => {});
 
-const S = { game: null, players: [], clues: [], voted: new Set(), busy: false, lastPhase: null };
-let root;
+const S = { game: null, players: [], clues: [], voted: new Set(), busy: false, lastPhase: null,
+            role: null, roleRound: 0, myClue: "", myVote: null, dockKey: "" };
+let root, stage, dock;
+const me = () => S.players.find((p) => p.user_id === myId());
+const humans = () => S.players.filter((p) => !p.is_bot);
+const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
 export async function render(el, { params }) {
   root = el;
   document.body.classList.add("is-host");
-  root.replaceChildren(h("section.card.center", {}, "Creating game…"));
+  root.replaceChildren(h("div.loading", {}, h("div.spinner-cards", {}, h("i"), h("i"), h("i")), h("p", {}, "Setting up the table…")));
   try {
     const saved = Number(params.get("game"));
     S.game = saved ? await getGame(saved) : await rpc.createGame();
   } catch (e) {
-    root.replaceChildren(h("section.card.error", {}, "Couldn't create game: " + e.message));
+    root.replaceChildren(h("section.card.error-card", {}, h("h2", {}, "Couldn't create the game"), h("p", {}, e.message)));
     return;
   }
   const u = new URL(location.href);
   u.searchParams.set("game", S.game.id);
   history.replaceState(null, "", u);
+
+  stage = h("div.hs-stage"); dock = h("div.hs-dock");
+  root.replaceChildren(h("section.hs", {}, stage, dock));
 
   S.players = await loadPlayers(S.game.id);
   watchGame(S.game.id, {
@@ -30,15 +44,17 @@ export async function render(el, { params }) {
     onVoted: (uid) => { S.voted.add(uid); draw(); maybeAdvance(); },
   });
   phaseChanged();
-  draw();
   setInterval(tick, 250);
 }
 
 async function phaseChanged() {
   S.lastPhase = S.game.phase;
-  if (S.game.phase === "clue") { S.voted.clear(); S.clues = await loadClues(S.game.id, S.game.round); }
-  if (S.game.phase === "reveal") { fx.confetti?.(); fx.sfx?.fanfare?.(); }
-  if (S.game.phase === "vote") fx.sfx?.horn?.();
+  if (S.game.phase === "clue") {
+    S.voted.clear(); S.myClue = ""; S.myVote = null;
+    S.clues = await loadClues(S.game.id, S.game.round);
+    if (me()) { try { S.role = await rpc.myRole(S.game.id); S.roleRound = S.game.round; } catch { S.role = null; } }
+  }
+  if (S.game.phase === "vote") { S.clues = await loadClues(S.game.id, S.game.round); fx.sfx?.horn?.(); }
   draw();
 }
 
@@ -46,18 +62,17 @@ async function phaseChanged() {
 async function act(fn) {
   if (S.busy) return;
   S.busy = true;
-  try { S.game = { ...S.game, ...(await fn()) }; }
+  try { const patch = await fn(); if (patch) S.game = { ...S.game, ...patch }; }
   catch (e) { flash(e.message); }
-  finally { S.busy = false; draw(); }
+  finally { S.busy = false; if (S.game.phase !== S.lastPhase) phaseChanged(); else draw(); }
 }
-const humans = () => S.players.filter((p) => !p.is_bot);
 const start = () => act(async () => {
   const g = await rpc.startRound(S.game.id);
-  runBots(S.game.id).then((r) => r?.error && flash("AI players are thinking slowly… (" + r.error + ")"));
+  runBots(S.game.id).then((r) => r?.error && flash("The AI players are slow this round"));
   return g;
 });
-const addBot = () => act(async () => { await rpc.addBot(S.game.id); return {}; });
-const removeBot = (p) => act(async () => { await rpc.removeBot(S.game.id, p.id); return {}; });
+const addBot = () => act(async () => { await rpc.addBot(S.game.id); S.players = await loadPlayers(S.game.id); });
+const removeBot = (p) => act(async () => { await rpc.removeBot(S.game.id, p.id); S.players = await loadPlayers(S.game.id); });
 const toVote = () => act(() => rpc.startVote(S.game.id));
 const toReveal = () => act(async () => ({ phase: "reveal", last_result: await rpc.reveal(S.game.id) }));
 
@@ -70,112 +85,156 @@ function maybeAdvance() {
 let lastShown = null;
 function tick() {
   const left = secondsLeft(S.game?.phase_ends_at);
-  const t = root.querySelector(".timer");
-  if (t && left !== null && String(left) !== t.textContent) {
-    t.textContent = left;
-    t.classList.toggle("hot", left <= 5);
-    if (left <= 5 && left > 0 && lastShown !== left) fx.sfx?.tick?.();
-    lastShown = left;
-  }
+  root.querySelectorAll(".timer").forEach((t) => {
+    if (left !== null && String(left) !== t.textContent) { t.textContent = left; t.classList.toggle("hot", left <= 5); }
+  });
+  if (left !== null && left <= 5 && left > 0 && lastShown !== left) fx.sfx?.tick?.();
+  lastShown = left;
   if (left === 0 && !S.busy) {
     if (S.game.phase === "clue") toVote();
     else if (S.game.phase === "vote") toReveal();
   }
 }
 
-// ---------- screens ----------
+// ---------- render ----------
 function draw() {
-  if (!S.game) return;
-  const view = { lobby, clue, vote, reveal }[S.game.phase] || lobby;
-  root.replaceChildren(view());
+  if (!S.game || !stage) return;
+  const phase = S.game.phase;
+  if (phase === "reveal") {
+    if (S.game.last_result && S.revealShown !== S.game.round) {
+      S.revealShown = S.game.round;
+      dock.replaceChildren(); S.dockKey = "reveal";
+      const box = h("div.host-reveal");
+      stage.replaceChildren(box);
+      playReveal(box, S.game.last_result, { me: me() ? myId() : null, fx, onNext: start, nextLabel: "Next round ▶", big: true });
+    } else if (!S.game.last_result) stage.replaceChildren(h("div.loading", {}, h("p", {}, "Counting votes…")));
+    return;
+  }
+  stage.replaceChildren(({ lobby, clue, vote: votePhase })[phase]?.() || lobby());
+  const key = `${phase}:${S.game.round}:${me() ? 1 : 0}:${S.myClue ? 1 : 0}:${S.myVote ? 1 : 0}:${S.role ? 1 : 0}`;
+  if (key !== S.dockKey) { S.dockKey = key; dock.replaceChildren(...dockView(phase)); }
 }
 
 const joinUrl = () => { const u = new URL(location.href); u.search = "?pin=" + S.game.pin; return u.toString(); };
-const chip = (p, extra) => h("span.chip" + (p.is_bot ? ".bot" : ""), { "--c": p.color }, p.name, p.is_bot ? h("span.bot-badge", {}, "AI") : null, extra || null);
 const timer = () => h("div.timer", {}, secondsLeft(S.game.phase_ends_at) ?? "");
+function suspect(p, extra) {
+  const isMe = p.user_id === myId();
+  return h("div.hs-suspect" + (p.is_bot ? ".bot" : "") + (isMe ? ".me" : ""), { "--c": p.color },
+    h("span.hs-avatar", {}, p.is_bot ? "AI" : initials(p.name)),
+    h("span.hs-suspect-name", {}, p.name.replace(/^🤖\s*/, "") + (isMe ? " (you)" : "")),
+    extra || null);
+}
 
 function lobby() {
   const qrBox = h("div.qr");
   if (fx.qr) fx.qr(qrBox, joinUrl());
-  else qrBox.append(h("img", { alt: "QR", src: "https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=" + encodeURIComponent(joinUrl()) }));
+  else qrBox.append(h("img", { alt: "QR code to join", src: "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=" + encodeURIComponent(joinUrl()) }));
   const n = S.players.length, nh = humans().length, nb = n - nh;
-  return h("section.host.lobby", {},
-    h("div.join-panel", {},
-      h("p.kicker", {}, "Join on your phone"),
+  return h("div.hs-lobby", {},
+    h("div.hs-join", {},
+      h("p.hs-kicker", {}, "Scan to join"),
       qrBox,
-      h("p.url", {}, new URL(joinUrl()).host + new URL(joinUrl()).pathname),
-      h("p.kicker", {}, "Game PIN"),
-      h("div.pin", {}, S.game.pin)),
-    h("div.lobby-panel", {},
-      h("h1.logo", {}, "FAKER"),
-      h("p.tagline", {}, "One of you doesn't know the word. The AI is watching."),
-      h("div.players", {}, n ? S.players.map((p) => p.is_bot
-        ? chip(p, h("button.chip-x", { title: "Remove AI player", onclick: () => removeBot(p) }, "×"))
-        : chip(p)) : h("p.muted", {}, "Waiting for players…")),
-      h("p.count", {}, `${nh} human${nh === 1 ? "" : "s"}` + (nb ? ` + ${nb} AI` : "")),
-      h("div.lobby-actions", {},
-        h("button.btn.btn-xl", { disabled: S.busy || nb >= 6, onclick: addBot }, "+ AI player"),
-        h("button.btn.btn-primary.btn-xl", { disabled: nh < 1 || S.busy, onclick: start },
-          nh < 1 ? "Waiting for a human…" : n < 3 ? "Start (AI fills the table) ▶" : "Start game ▶"))));
+      h("p.hs-or", {}, "or go to ", h("b", {}, new URL(joinUrl()).host + new URL(joinUrl()).pathname), " and enter"),
+      h("div.hs-pin", {}, [...S.game.pin].map((ch) => h("span", {}, ch)))),
+    h("div.hs-table", {},
+      h("h1.hs-logo", {}, "FAKER"),
+      h("p.hs-rule", {}, "Everyone gets the same secret word, except one faker. One word each. Then catch them."),
+      h("div.hs-suspects", {}, n
+        ? S.players.map((p, i) => {
+            const s = suspect(p, p.is_bot ? h("button.hs-x", { title: "Remove", onclick: () => removeBot(p) }, "×") : null);
+            s.style.setProperty("--i", i); return s; })
+        : h("p.hs-empty", {}, "Waiting for suspects… scan the code!")),
+      h("p.hs-count", {}, `${nh} human${nh === 1 ? "" : "s"}` + (nb ? ` + ${nb} AI` : "") + (n < 3 ? " · AI fills empty seats" : "")),
+      h("div.hs-actions", {},
+        h("button.btn.btn-big", { disabled: S.busy || nb >= 6, onclick: addBot }, "+ AI suspect"),
+        h("button.btn.btn-primary.btn-big", { disabled: nh < 1 || S.busy, onclick: start },
+          nh < 1 ? "Waiting for a player…" : "Start round ▶"))));
 }
 
 function clue() {
   const done = new Set(S.clues.map((c) => c.user_id));
-  return h("section.host.phase-clue", {},
-    h("header.phase-head", {}, h("span.round", {}, `Round ${S.game.round}`), timer()),
-    h("h1.headline", {}, "Look at your phone."),
-    h("p.sub", {}, "Everyone got the secret word… except the FAKER. Give ONE word that proves you know it."),
-    h("div.players", {}, S.players.map((p) => chip(p, done.has(p.user_id) ? h("b.check", {}, " ✓") : h("i.dots", {}, " …")))),
-    h("p.count", {}, `${done.size}/${S.players.length} clues in`),
-    h("button.btn", { onclick: toVote, disabled: S.busy }, "Skip to vote ⏭"));
+  return h("div.hs-phase", {},
+    h("header.hs-head", {}, h("span.hs-round", {}, `Round ${S.game.round} · clues`), timer()),
+    h("h1.hs-big", {}, "Check your secret word."),
+    h("p.hs-sub", {}, "Everyone knows it except the FAKER, who only knows the category. Give ONE word that proves you know it."),
+    h("div.hs-suspects.hs-progress", {}, S.players.map((p) => suspect(p,
+      done.has(p.user_id) ? h("span.hs-state.ok", {}, "✓ clue in") : h("span.hs-state", {}, h("i.dots", {}, h("i"), h("i"), h("i")))))),
+    h("div.hs-foot", {}, h("span.hs-count", {}, `${done.size}/${S.players.length} clues in`),
+      h("button.btn", { onclick: toVote, disabled: S.busy }, "Skip to vote ⏭")));
 }
 
-function vote() {
+function votePhase() {
   const byUser = new Map(S.players.map((p) => [p.user_id, p]));
-  return h("section.host.phase-vote", {},
-    h("header.phase-head", {}, h("span.round", {}, `Round ${S.game.round}`), timer()),
-    h("h1.headline", {}, "Who's the FAKER?"),
-    h("p.sub", {}, "Vote on your phone. The AI detective is voting too…"),
-    h("div.clue-grid", {}, S.clues.map((c) => {
+  const canVote = !!me() && !S.myVote;
+  return h("div.hs-phase", {},
+    h("header.hs-head", {}, h("span.hs-round", {}, `Round ${S.game.round} · vote`), timer()),
+    h("h1.hs-big", {}, "Who's the FAKER?"),
+    h("p.hs-sub", {}, canVote ? "Vote on your phone, or tap a card here if you're playing on this screen." : "Vote on your phone. The AI detective votes at the reveal."),
+    h("div.evidence.hs-evidence", {}, S.clues.map((c, i) => {
       const p = byUser.get(c.user_id) || { name: "?", color: "#999" };
-      return h("div.card.clue-card", { "--c": p.color }, h("span.clue-word", {}, c.clue), h("span.clue-by", {}, p.name));
+      const mine = c.user_id === myId();
+      return h("button.evidence-card.dealt" + (mine ? ".mine" : "") + (S.myVote === c.user_id ? ".accused" : ""), {
+        type: "button", "--c": p.color, "--i": i, disabled: !canVote || mine,
+        onclick: () => castVote(c.user_id) },
+        h("span.ev-name", {}, p.name + (mine ? " (you)" : "")),
+        h("span.ev-clue", {}, c.clue),
+        canVote && !mine ? h("span.ev-cta", {}, "Accuse") : null);
     })),
-    h("p.count", {}, `${S.voted.size}/${humans().length} voted · AI votes at the reveal`),
-    h("button.btn", { onclick: toReveal, disabled: S.busy }, "Reveal now 🔦"));
+    h("div.hs-foot", {}, h("span.hs-count", {}, `${S.voted.size}/${humans().length} humans voted`),
+      h("button.btn", { onclick: toReveal, disabled: S.busy }, "Reveal now 🔦")));
 }
 
-function reveal() {
-  const r = S.game.last_result;
-  if (!r) return h("section.card.center", {}, "Counting votes…");
-  const podium = h("div.podium-box");
-  if (fx.podium) fx.podium(podium, r.scores);
-  else podium.append(h("ol.scores", {}, r.scores.map((s) => h("li", { "--c": s.color }, `${s.name} — ${s.score}`, s.delta ? h("b.delta", {}, ` +${s.delta}`) : null))));
-  return h("section.host.phase-reveal", {},
-    h("header.phase-head", {}, h("span.round", {}, `Round ${r.round}`), h("span.word", {}, `The word was: ${r.word}`)),
-    h("div.reveal-grid", {},
-      h("div.card.unmask", { "--c": r.faker.color },
-        h("p.kicker", {}, "The FAKER was"),
-        h("div.faker-name", {}, r.faker.name),
-        h("div.stamp", {}, r.caught ? "CAUGHT!" : "GOT AWAY!")),
-      h("div.card.ai", {},
-        h("p.kicker", {}, "🤖 The AI detective accused"),
-        h("div.ai-name", {}, r.ai_suspect?.name ?? "nobody"),
-        h("p", {}, r.ai_correct ? "…and it was RIGHT." : "…and it was WRONG."),
-        h("ul.sim-list", {}, r.clues.map((c) => {
-          // gte-small similarities bunch up (0.75–0.85): stretch between the closest and furthest clue
-          const sims = r.clues.map((x) => x.similarity ?? 0);
-          const lo = Math.min(...sims), hi = Math.max(...sims);
-          const pct = hi - lo < 1e-6 ? 100 : Math.round(12 + 88 * (((c.similarity ?? 0) - lo) / (hi - lo)));
-          const isSuspect = c.user_id === r.ai_suspect?.user_id;
-          return h("li" + (isSuspect ? ".suspect" : ""), { "--c": c.color, "--w": pct + "%" },
-            h("span.sim-name", {}, `${c.name}: “${c.clue}”`),
-            h("span.sim-track", {}, h("span.sim-bar", { style: { width: pct + "%", background: c.color, display: "block", height: "100%" } })),
-            h("span.sim-votes", {}, `${c.votes} 🗳`));
-        })))),
-    podium,
-    h("button.btn.btn-primary.btn-xl", { onclick: start, disabled: S.busy }, "Next round ▶"));
+// ---------- the host as a player ----------
+function dockView(phase) {
+  if (phase === "lobby") {
+    if (me()) return [h("div.hs-dock-card.ok", {}, `You're playing as ${me().name}. Your word will be hidden: hold the card to peek.`)];
+    const name = h("input.input", { maxlength: 16, placeholder: "Your name", value: load("fk_name", ""), autocomplete: "off" });
+    return [h("form.hs-dock-card.hs-play-too", { onsubmit: async (e) => {
+      e.preventDefault();
+      const v = name.value.trim(); if (!v) return name.focus();
+      save("fk_name", v);
+      try { await rpc.joinGame(S.game.pin, v, COLORS[Math.floor(Math.random() * COLORS.length)]); S.players = await loadPlayers(S.game.id); draw(); }
+      catch (err) { flash(err.message); }
+    } }, h("span.hs-dock-title", {}, "Playing too?"), name, h("button.btn.btn-go", { type: "submit" }, "I'm in"))];
+  }
+  if (!me()) return [];
+  if (phase === "clue") {
+    const r = S.role;
+    if (!r) return [h("div.hs-dock-card", {}, "You joined mid-round: you'll play from the next round.")];
+    const secret = h("span.hs-secret", {}, r.is_faker ? `FAKER · category: ${r.category}` : `${r.word} · ${r.category}`);
+    const peek = h("button.hs-peek" + (r.is_faker ? ".faker" : ""), { type: "button" }, h("span.hs-peek-hint", {}, "Hold to peek at your card 👁"), secret);
+    const show = (on) => (e) => { e.preventDefault(); peek.classList.toggle("open", on); };
+    peek.addEventListener("pointerdown", show(true));
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => peek.addEventListener(ev, show(false)));
+    if (S.myClue) return [peek, h("div.hs-dock-card.ok", {}, `Your clue “${S.myClue}” is locked in ✓`)];
+    const input = h("input.input", { maxlength: 24, placeholder: "your one-word clue", autocomplete: "off", autocapitalize: "off" });
+    const form = h("form.hs-dock-card.hs-clue", { onsubmit: async (e) => {
+      e.preventDefault();
+      const v = input.value.trim().split(/\s+/)[0]; if (!v) return input.focus();
+      const res = await submitClue(S.game.id, S.game.round, v);
+      if (res.error && !/AI couldn't/.test(res.error)) return flash(res.error);
+      S.myClue = v; fx.sfx?.buzz?.(); draw();
+    } }, input, h("button.btn.btn-primary", { type: "submit" }, "Lock clue 🔒"));
+    return [peek, form];
+  }
+  if (phase === "vote") {
+    return [h("div.hs-dock-card" + (S.myVote ? ".ok" : ""), {}, S.myVote ? "Vote cast ✓ waiting for the others" : "You're playing: tap a card above to accuse.")];
+  }
+  return [];
 }
 
+async function castVote(uid) {
+  if (S.myVote) return;
+  S.myVote = uid; draw();
+  const r = await vote(S.game.id, S.game.round, uid);
+  if (r.error && !/already/.test(r.error)) { S.myVote = null; flash(r.error); draw(); return; }
+  S.voted.add(myId()); fx.sfx?.pop?.(); draw(); maybeAdvance();
+}
+
+function initials(name) {
+  const clean = name.replace(/[^\p{L}\p{N} ]/gu, "").trim();
+  return (clean.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) || "?").toUpperCase();
+}
 function flash(msg) {
   const t = h("div.toast", {}, msg);
   document.body.append(t);
