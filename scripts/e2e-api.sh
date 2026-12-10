@@ -12,21 +12,32 @@ export HM_KEY=$(sed -nE 's/.*key: *"([^"]+)".*/\1/p' "$CFG")
 export HM_TOKENS="${HM_TOKENS:-$HOME/.cache/hm-e2e-tokens.json}"
 mkdir -p "$(dirname "$HM_TOKENS")"
 exec python3 -I - <<'PY'
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, ssl, sys, time, urllib.request, urllib.error
+CA = next((f for f in [os.environ.get("SSL_CERT_FILE"), "/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"] if f and os.path.exists(f)), None)
+CTX = ssl.create_default_context(cafile=CA)
 U, K, TOK = os.environ["HM_URL"], os.environ["HM_KEY"], os.environ["HM_TOKENS"]
 fails = 0
 def check(name, ok, info=""):
     global fails
     fails += (not ok)
     print(("PASS " if ok else "FAIL ") + name + (f"  — {info}" if info else ""))
-def req(method, path, token=None, body=None, prefer=None):
-    h = {"apikey": K, "Content-Type": "application/json"}
+def req(method, path, token=None, body=None, prefer=None, retry=True):
+    h = {"apikey": K, "Content-Type": "application/json", "User-Agent": "faker-e2e/1.0"}
     if token: h["Authorization"] = "Bearer " + token
     if prefer: h["Prefer"] = prefer
     r = urllib.request.Request(U + path, method=method, headers=h, data=json.dumps(body).encode() if body is not None else None)
     try:
-        with urllib.request.urlopen(r, timeout=60) as res:
+        with urllib.request.urlopen(r, timeout=60, context=CTX) as res:
             t = res.read().decode(); return res.status, (json.loads(t) if t else None)
+    except (ConnectionError, urllib.error.URLError) as e:
+        if isinstance(e, urllib.error.HTTPError): raise_http = e
+        else:
+            if retry: time.sleep(1); return req(method, path, token, body, prefer, retry=False)
+            return 0, f"network error: {e}"
+        e = raise_http
+        t = e.read().decode()
+        try: return e.code, json.loads(t)
+        except Exception: return e.code, t
     except urllib.error.HTTPError as e:
         t = e.read().decode()
         try: return e.code, json.loads(t)

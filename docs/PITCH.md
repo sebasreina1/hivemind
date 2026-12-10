@@ -29,17 +29,18 @@ Setup before you speak: projector on `/?host` with the game created. The **lobby
 > "All on Supabase: **Anonymous Auth**, so you joined with a PIN and no sign-up; **Realtime** for the lobby, the phases and the votes on every phone; an **Edge Function** running the gte-small embedding model, with no external AI key; **pgvector** for the similarity; and **Row Level Security** plus a hidden word bank, so you can't read the word from the dev tools. Each phone only ever sees its own role. FAKER: you can fool your friends, but can you fool the vectors?"
 
 ## 5 words for the demo
-Pick words with an obvious category, so the faker can bluff from it, and lots of one-word clues, so innocents have choices. These are a first list; they get verified in a real round when the word bank is live (docs/TEST.md).
+The host **can't pick the word**: `start_round` draws one at random from the 60-word bank (6 categories × 10). All 5 below are in the bank, so if one comes up, the presenter has a ready example to show the room after the reveal. Rehearse one round per category so you have an example for any draw.
 
-| Word | Category | Innocent clues that score high | A good faker bluff |
+| Word (category) | Innocent clues | Faker bluff that looks plausible | Tested |
 |---|---|---|---|
-| volcano | Nature | lava, eruption, magma | mountain |
-| pirate | People | treasure, parrot, ship | captain |
-| pizza | Food | cheese, slice, pepperoni | Italian |
-| vampire | Monsters | blood, fangs, Dracula | night |
-| snowman | Winter | carrot, frosty, scarf | cold |
+| lifeguard (jobs) | whistle, beach, rescue | "jobs" → 0.78; random "spreadsheet" → 0.74 | ✅ API run: the AI accused the faker |
+| volcano (places) | lava, eruption, magma | mountain | — |
+| pizza (food) | pepperoni, slice, oven | Italian | — |
+| penguin (animals) | tuxedo, ice, waddle | bird | — |
+| umbrella (objects) | rain, drizzle, folding | handle | — |
 
-Fun to watch: the bluff is usually *close to the category* but *far from the word*. That's exactly the gap the AI detective measures.
+Similarities from gte-small are squeezed into ~0.74–0.9, so a vague clue (the category itself) and a bluff are close. That's why it's a real game for the AI too.
+**Rule to say out loud:** "Don't say the word itself." The game doesn't block it yet (issue #6).
 
 ## If someone asks
 - **"Can I cheat by reading the network tab?"** The word bank has no client access at all. The word is never in the `games` row. `my_role` gives each player only their own role, and the faker gets no word, only the category. Covered by `scripts/e2e-api.sh`.
