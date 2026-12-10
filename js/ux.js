@@ -41,7 +41,7 @@ let lastVerdict = "";
 let roundLabel = "";
 
 $("#composer").addEventListener("submit", () => {
-  if (!$("#answer").value.trim() || $("#answer").disabled || !roundLabel) return;
+  if (!$("#answer").value.trim() || !roundLabel) return;   // main.js already disabled #answer by now
   submitted = true; lastVerdict = "";
   toast("🧠 reading your mind…", { ms: 15000 });   // the verdict toast replaces it; the timeout is a safety net
   $("#answer").blur();   // drop the phone keyboard so the arena is visible
