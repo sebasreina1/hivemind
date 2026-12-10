@@ -74,6 +74,9 @@
     body.hive-open aside { transform: none; box-shadow: 0 -20px 60px #000a; }
     #qr { display: none; }
     #ux-tools { bottom: auto; top: 8px; right: 8px; }
+    #ux-toast { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); font-size: 16px; opacity: 0;
+      transform: translate(-50%, 16px); transition: opacity .25s, transform .3s cubic-bezier(.2,.9,.2,1.3); }
+    #ux-toast.show { opacity: 1; transform: translate(-50%, 0); }
     body:not(.in-app) #ux-tools { display: none; }
     #ux-tools #countdown { font-size: 16px; }
     #ux-tools #mute { padding: 4px 8px; font-size: 14px; }
