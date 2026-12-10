@@ -71,8 +71,8 @@ header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   color: #1a1200; background: var(--honey); padding: 3px 9px; border-radius: 6px; margin-bottom: 8px; transform: rotate(-1.5deg); }
 
 /* ───────────── arena: the hive ───────────── */
-#arena-wrap { display: grid; place-items: center; min-height: 0; }
-#arena { position: relative; width: min(100%, calc(100vh - 230px)); aspect-ratio: 1; border-radius: 50%;
+#arena-wrap { display: grid; place-items: center; min-height: 0; container-type: size; }
+#arena { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 50%;
   border: 2px solid #ffb80033;
   background:
     radial-gradient(circle, #ffb80038 0 7%, #ffb80014 13%, transparent 30%),
@@ -89,7 +89,7 @@ header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 #arena::after { content: "👽 WEIRDO ZONE"; position: absolute; left: 50%; bottom: 1.5%; transform: translateX(-50%);
   font-family: var(--display); font-size: 11px; letter-spacing: 1px; color: #7dff3a88; pointer-events: none; white-space: nowrap; }
 #core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center;
-  font-family: var(--display); font-size: 10px; letter-spacing: 1px; color: var(--wax); pointer-events: none; z-index: 1; }
+  font-family: var(--display); font-size: 10px; letter-spacing: 1px; color: var(--wax); pointer-events: none; z-index: 0; opacity: .85; }
 #core::before { content: ""; position: absolute; left: 50%; top: 42%; width: 120px; height: 120px; z-index: -1;
   transform: translate(-50%, -50%); border-radius: 50%;
   background: radial-gradient(circle, #ffb80066, #ffb80000 70%); animation: core-pulse 2.4s ease-in-out infinite; }
@@ -99,7 +99,7 @@ header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .bubble { position: absolute; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 999px;
   background: #18140dee; border: 2px solid var(--c); white-space: nowrap; max-width: 240px;
   overflow: hidden; text-overflow: ellipsis; font-size: clamp(14px, 1.15vw, 18px); font-weight: 600;
-  box-shadow: 0 4px 14px #0009, 0 0 0 3px #0e0c08;
+  box-shadow: 0 4px 14px #0009, 0 0 0 3px #0e0c08; z-index: 1;
   transition: left 1.2s cubic-bezier(.2,.9,.2,1.2), top 1.2s cubic-bezier(.2,.9,.2,1.2), opacity .4s,
               background .3s, color .3s, padding .3s, font-size .3s, max-width .3s;
   animation: pop-in .45s cubic-bezier(.3,1.6,.5,1) both; }
@@ -214,7 +214,6 @@ body.countdown-hot #composer button { background: var(--hot); border-color: var(
   main { padding: 14px 14px 0; gap: 12px; }
   header { gap: 10px; }
   .logo { font-size: 18px; }
-  #prompt { font-size: 24px; min-width: 100%; order: 3; }
   .row { margin-left: auto; }
   .row button { padding: 7px 10px; font-size: 14px; }
   .bubble.weird { white-space: normal; }
@@ -239,7 +238,30 @@ body.countdown-hot #composer button { background: var(--hot); border-color: var(
   .bubble.king { max-width: 400px; }
 }
 
+/* tablet only: prompt gets its own line (≤480 header is owned by UX inline styles) */
+@media (min-width: 481px) and (max-width: 800px) {
+  #prompt { font-size: 24px; min-width: 100%; order: 3; }
+  #arena-wrap { container-type: inline-size; } /* page scrolls here: no fixed height to measure */
+}
+/* small phones: wrap answers instead of truncating them */
+@media (max-width: 480px) {
+  .bubble, .bubble.king, .bubble.weird { white-space: normal; text-align: center; line-height: 1.15;
+    border-radius: 16px; max-width: 42vw; }
+  .bubble.king { max-width: 50vw; }
+  main > div:last-child { position: static; padding: 0; background: none; }
+}
+/* desktop: weirdo can wrap to two lines so the punchline is readable */
+.bubble.weird { white-space: normal; border-radius: 20px; line-height: 1.2; }
+/* presenter mode (UX sets body.present): keep king/weirdo bigger than the rest */
+/* fit the hive to its box even with UX's presenter/phone overrides */
+html body.present #arena, html body #arena { width: min(100cqw, 100cqh); }
+body.present .bubble.king { font-size: 28px; padding: 13px 24px; max-width: 440px; }
+body.present .bubble.weird { font-size: 24px; padding: 12px 20px; max-width: 400px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
   .bubble { transition-duration: .2s; }
 }
+
+/* empty toast peeks out at the top edge; hide until it has text */
+#ux-toast:empty { visibility: hidden; }

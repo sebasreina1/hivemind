@@ -92,3 +92,10 @@ Test E2E con supabase-js (3 jugadores anónimos) en el scratchpad. Resultados ha
 - [ ] **Dashboard → Authentication → Rate Limits → anonymous sign-ins: subir a ~300/hora.** Es config remota, así que no la toco yo. Hasta entonces el login anónimo puede devolver 429 a todos desde esta IP.
 - [ ] `js/main.js`, al activar el canal privado: `await sb.realtime.setAuth();` justo después de `signInAnonymously()`/recuperar sesión y antes de `sb.channel("hive", { config: { private: true, … } })`. Sin esto, el join falla.
 - [ ] Mostrar el 429 al unirse con un mensaje amable ("demasiados jugadores entrando, reintenta en un momento") en vez del texto crudo.
+## 2026-12-10 — DESIGN live test (feat/design)
+- Tested against the live backend with Playwright + Chrome: 3 isolated sessions (1600 desktop, 390 phone, 1280 laptop) + presenter `?present=1` at 1920. Round → answers → embed → king/weird all render on every client. No JS errors; the only 404 is `/favicon.ico`.
+- Fixed in css: arena sized with container queries (it overlapped the composer at 1280×800). Phone header no longer fights UX's ≤480 rules. Answers wrap instead of being cut on phones. Weirdo wraps on desktop. Core caption sits under the bubbles. King/weird stay bigger in presenter mode. The empty `#ux-toast` no longer peeks out at the top.
+- NOTE for UX: `html body #arena` in my CSS now beats your `#arena` widths (presenter + ≤480), because `min(100cqw,100cqh)` fits the real free space. Delete your arena widths if you like.
+- Request → UX (index.html): add `<link rel="icon" href="assets/favicon.svg" />` (hex-bee favicon is in assets/).
+- Request → Architect (js/main.js): clamp bubble positions to about 8–92% so the 👽 near the rim isn't half off-screen on phones (with `translate(-50%)` its left half overflows).
+- Heads-up → Backend: a 4th fresh session got "Request rate limit reached" on anonymous sign-in. With a room full of phones that will hit hard. Raise the Auth rate limit for anonymous sign-ins in the dashboard.
