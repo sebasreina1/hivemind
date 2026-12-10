@@ -37,6 +37,8 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   if (!pin) return finish([host]);
   const qr = await host.page.locator(".qr img, .qr canvas, .qr svg").count();
   check("Host lobby shows a QR", qr > 0);
+  const pinBox = await host.page.locator(".pin").boundingBox();
+  check("#8 lobby PIN fully visible at 1920×1080", pinBox && pinBox.y + pinBox.height <= 1080, pinBox ? `bottom ${Math.round(pinBox.y + pinBox.height)} px` : "");
   await host.page.screenshot({ path: `${SHOTS}/1-host-lobby.png` });
 
   const P = [await open("Ana", `?pin=${pin}`), await open("Bo", `?pin=${pin}`), await open("Cy", `?pin=${pin}`, { width: 390, height: 844 })];
@@ -71,8 +73,19 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   await P[2].page.screenshot({ path: `${SHOTS}/3-phone-clue.png` });
   await host.page.screenshot({ path: `${SHOTS}/3-host-clue.png` });
 
+  // #6: an innocent types the secret word → the phone must show an error and keep the input
+  const inn0 = roles.find((r) => !r.faker);
+  await inn0.p.page.fill("#p-clue", word);
+  await inn0.p.page.click("form.clue-form button[type=submit]");
+  await sleep(3000);
+  const err6 = await text(inn0.p.page, ".card.clue .error");
+  const stillInput = await inn0.p.page.locator("#p-clue").count();
+  check("#6 phone rejects the secret word as a clue and lets you retry", !!err6 && stillInput > 0, err6 || "accepted");
+  await inn0.p.page.screenshot({ path: `${SHOTS}/3-phone-secret-word.png` });
+
   const t0 = Date.now();
   for (const r of roles) {
+    if (!(await r.p.page.locator("#p-clue").count())) continue;   // already locked in (#6 not fixed)
     await r.p.page.fill("#p-clue", r.faker ? "spreadsheet" : (CLUES[word?.toLowerCase()] || "thing"));
     await r.p.page.click("form.clue-form button[type=submit]");
   }
@@ -103,7 +116,13 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   const bars = await host.page.$$eval(".sim-list li", (l) => l.map((x) => `${x.querySelector(".sim-name").textContent} ${x.style.getPropertyValue("--w")}`));
   console.log("     similarity bars:", bars.join(" | "));
   const widths = bars.map((b) => parseInt(b.split(" ").pop()));
-  check("Similarity bars are visibly different (spread ≥ 20 points)", Math.max(...widths) - Math.min(...widths) >= 20, widths.join("/"));
+  check("#7 similarity bars are visibly different (spread ≥ 20 points)", Math.max(...widths) - Math.min(...widths) >= 20, widths.join("/"));
+  const drawn = await host.page.$$eval(".sim-list .sim-bar", (b) => b.map((x) => Math.round(x.getBoundingClientRect().width)));
+  check("#7 bars are actually drawn (px > 0)", drawn.length === 3 && drawn.every((w) => w > 0), drawn.join("/") + " px");
+  check("#7 AI suspect row is highlighted", (await text(host.page, ".sim-list li.suspect .sim-name"))?.startsWith(fakerName), await text(host.page, ".sim-list li.suspect .sim-name"));
+  // #8: reveal names are big; lobby fits on 1080p was checked at the start
+  const fs = await host.page.$eval(".faker-name", (e) => parseFloat(getComputedStyle(e).fontSize)).catch(() => 0);
+  check("#8 faker name is big on the projector (≥ 48 px)", fs >= 48, fs + " px");
   check("Podium/scores shown", (await host.page.locator(".podium-box *").count()) > 0);
   await sleep(1500);
   await host.page.screenshot({ path: `${SHOTS}/6-host-reveal.png` });
@@ -122,6 +141,9 @@ const text = (pg, sel) => pg.locator(sel).first().textContent({ timeout: 2000 })
   // ---- phone layout ----
   const overflow = await P[2].page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
   check("Phone 390 px: no horizontal scroll", !overflow);
+  const hdr = await P[2].page.$$eval(".p-top > *", (e) => e.map((x) => x.getBoundingClientRect()).map((r) => [r.left, r.right]));
+  const gaps = hdr.slice(1).map((r, i) => r[0] - hdr[i][1]);
+  check("#8 phone header items are spaced", gaps.length && gaps.every((g) => g >= 4), gaps.map(Math.round).join("/") + " px");
   finish([host, ...P]);
 })().catch((e) => { console.error(e); process.exit(1); });
 

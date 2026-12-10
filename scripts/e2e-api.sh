@@ -117,7 +117,19 @@ def clue(p, text):
     return st2, fn, round(time.time() - t0, 1), row["id"]
 st, j = req("POST", "/rest/v1/clues", inn[0]["tok"], {"game_id": gid, "round": rnd, "clue": "two words"})
 check("clue with a space is rejected", st >= 400, str(st))
-innocent_clues = [word.split()[0].lower(), (roles[inn[1]["name"]].get("category") or word).split()[0].lower()]
+CLUES = { "camel": "hump", "elephant": "trunk", "giraffe": "neck", "kangaroo": "pouch", "octopus": "tentacles", "owl": "hoot", "penguin": "tuxedo", "rabbit": "carrot", "shark": "fin", "snake": "hiss",
+  "banana": "peel", "cheese": "cheddar", "chocolate": "cocoa", "donut": "glazed", "pancake": "syrup", "pizza": "pepperoni", "popcorn": "cinema", "soup": "spoon", "sushi": "wasabi", "taco": "tortilla",
+  "astronaut": "rocket", "chef": "kitchen", "dentist": "teeth", "detective": "clues", "farmer": "tractor", "firefighter": "hose", "lifeguard": "whistle", "pilot": "cockpit", "plumber": "pipes", "teacher": "classroom",
+  "backpack": "straps", "balloon": "helium", "candle": "wax", "ladder": "rungs", "mirror": "reflection", "pillow": "feathers", "scissors": "cut", "telescope": "stars", "toothbrush": "bristles", "umbrella": "rain",
+  "airport": "runway", "beach": "sand", "castle": "moat", "desert": "dunes", "hospital": "nurse", "jungle": "vines", "library": "books", "museum": "exhibit", "supermarket": "checkout", "volcano": "lava",
+  "basketball": "hoop", "bowling": "pins", "boxing": "gloves", "golf": "putt", "karate": "dojo", "skiing": "slopes", "soccer": "goal", "surfing": "waves", "swimming": "pool", "tennis": "racket" }
+related = CLUES.get(word.lower(), "thing")
+# #6: the secret word itself must be rejected, and the player must still be able to give a real clue
+res = clue(inn[0], word)
+check("#6 secret word as clue is rejected", res[0] >= 400 or (isinstance(res[1], dict) and not res[1].get("ok")), f"{res[0]} {str(res[1])[:100]}")
+res = clue(inn[0], word.upper() + "S")
+check("#6 variant (UPPERCASE + plural) is rejected", res[0] >= 400 or (isinstance(res[1], dict) and not res[1].get("ok")), f"{res[0]} {str(res[1])[:100]}")
+innocent_clues = [related, related]
 clue_ids = {}
 for p, text in [(inn[0], innocent_clues[0]), (inn[1], innocent_clues[1]), (F, "spreadsheet")]:
     res = clue(p, text)
