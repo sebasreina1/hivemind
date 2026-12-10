@@ -80,3 +80,17 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 - **Bug encontrado y arreglado**: este proyecto no da privilegios automáticos a `service_role` (solo `Dxtm`), así que `embed` devolvía 404 "answer not found". Nueva migración `20261210020000_service_role_grants.sql` (SELECT en rounds/answers, UPDATE solo de `embedding`). Backend: tenlo en cuenta en cualquier tabla nueva.
 - Prueba E2E por API (2 usuarios anónimos): ronda ✔, respuestas ✔, embed ~0,8 s ✔, `round_results` ✔, `hall_of_fame` ✔; trampa de embedding → 403 ✔; embed de respuesta ajena → 403 ✔. Datos de prueba borrados.
 - Falta: prueba en navegador con 2 ventanas (Realtime/Presence) y URL pública para el QR.
+
+## 2026-12-10 — UX: live test against svycyyhtbstdkomtnvgm (feat/ux)
+Test: `npx serve .` + 3 separate headless Chromes over CDP (desk 1280px, phone 390px emulated, `?present=1`); separate profiles = separate anonymous sessions, like incognito. Script: `/private/tmp/claude-501/s/871468365092/scratchpad/e2e/e2e.mjs` (run with `node e2e.mjs http://localhost:5173/ <outdir>`; `DIRS=a,b,c` reuses profiles so it does not create new users).
+**Works**: join, answer → embed → bubbles with %, 👑/👽, sync, awards, toasts "reading your mind…" → "you landed 90% like the hive", presenter outside presence, 30s countdown + lock at 0 (lead's hook), no JS errors.
+**Fixed in my files**: phone (👽 bubble off-screen, prompt squeezed by Design's 800px rules), presenter (countdown on top of "New round", QR on top of players), countdown that started even if the INSERT was rejected (409/400 rate limit), "reading your mind" toast that did not go away.
+
+### 🔴 BLOCKING for the lead / backend
+1. **Realtime does not deliver `rounds` INSERTs.** The WS frames show `answers` INSERT/UPDATE arriving, but no `postgres_changes` event for `rounds` at any client (phx_reply does confirm the binding). Effect: only whoever creates the round sees the new question; the rest stay on the old one until they reload. Check in SQL: `select * from pg_publication_tables where pubname = 'supabase_realtime';` (`rounds` must be there).
+   **Robust fix in main.js** (works even if the publication fails; broadcast does work), exact lines:
+   - in `newRound()`, after `if (error) return status(error.message);`: `channel?.send({ type: "broadcast", event: "round", payload: data });`
+   - in `start()`, in the chain after `attachChaos(channel)`: `.on("broadcast", { event: "round" }, ({ payload }) => setRound(payload))`
+   (`setRound` already ignores older rounds and duplicates.)
+2. **Auth 429 on `/auth/v1/signup`**: the per-IP limit on anonymous sign-ins (default 30/h) ran out with my tests. **At the demo, every phone on the venue Wi-Fi shares one IP.** Raise it in Dashboard → Authentication → Rate limits → "Anonymous users" (e.g. 1000/h), or `[auth.rate_limit] anonymous_users = 1000` in config.toml + push.
+3. Minor: `embed` takes >9 s to place the first answer (cold start?). The "reading your mind…" toast covers it for up to 15 s. Note: the countdown starts on each client when it SEES the round change; with fix 1 that is the same moment for everyone.
