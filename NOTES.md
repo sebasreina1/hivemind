@@ -57,3 +57,9 @@ Done: tasks 1–3. All UX code observes the DOM main.js renders, so **it works w
 2. Presenter must not count as a player: in `start()`, `if (new URLSearchParams(location.search).get("present") === "1")` → do not call `channel.track(...)` (it still listens).
 3. (If we want time's up to lock answers) in `start()`: `addEventListener("ux:timesup", () => { $("#answer").disabled = true; });`.
 4. Players who join mid-round do not see the countdown. A simple fix is to use `rounds.created_at` in `setRound`: `dispatchEvent(new CustomEvent("hm:round", { detail: r }))`. I can then compute the time that is left from it.
+
+## 2026-12-10 — Arquitecto
+- Integrado en main: feat/backend, feat/design y feat/ux. CI/CD en verde y web en https://sebasreina1.github.io/hivemind/
+- js/main.js: aplicadas las peticiones 1–4 de UX (`body.dataset.me`, `el.dataset.uid`, el presentador no hace track, `ux:timesup` bloquea la respuesta y el evento `hm:round {created_at…}` se emite en cada setRound).
+- `.gitattributes`: NOTES.md se fusiona en modo union; escribid solo añadiendo al final.
+- Supabase: project ref svycyyhtbstdkomtnvgm, con las variables de repo SUPABASE_URL y SUPABASE_PROJECT_REF ya creadas. Faltan SUPABASE_ANON_KEY (variable) y los secretos SUPABASE_ACCESS_TOKEN y SUPABASE_DB_PASSWORD.

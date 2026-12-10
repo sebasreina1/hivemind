@@ -54,6 +54,9 @@ $("#join-form").addEventListener("submit", async (e) => {
 });
 
 async function start() {
+  document.body.dataset.me = me.id;
+  const presenter = new URLSearchParams(location.search).get("present") === "1";
+  addEventListener("ux:timesup", () => { $("#answer").disabled = true; });
   initChaos({ channelGetter: () => channel, player: me });
   const { data } = await sb.from("rounds").select("*").order("id", { ascending: false }).limit(1).maybeSingle();
   if (data) await setRound(data); else await newRound();
@@ -66,7 +69,7 @@ async function start() {
       if (round && a.round_id === round.id) refresh();
     })
     .subscribe(async (status) => {
-      if (status === "SUBSCRIBED") await channel.track({ name: me.name, color: me.color });
+      if (status === "SUBSCRIBED" && !presenter) await channel.track({ name: me.name, color: me.color });
     });
 }
 
@@ -91,6 +94,7 @@ async function setRound(r) {
   const sm = document.createElement("small");
   sm.textContent = `Round ${r.id}`;
   $("#prompt").append(sm, document.createTextNode(r.prompt));
+  dispatchEvent(new CustomEvent("hm:round", { detail: r }));
   if (changed) {
     answers.clear(); lastSync = 0;
     $("#arena").querySelectorAll(".bubble").forEach((b) => b.remove());
@@ -155,6 +159,7 @@ function renderArena(sim) {
       el = document.createElement("div");
       el.className = "bubble";
       el.dataset.id = a.id;
+      el.dataset.uid = a.user_id;
       el.style.setProperty("--c", a.color);
       el.style.left = "50%"; el.style.top = "-6%";       // drop in from the top
       const who = document.createElement("span"); who.className = "who"; who.textContent = a.username;
