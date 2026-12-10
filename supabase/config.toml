@@ -5,3 +5,6 @@ verify_jwt = true
 
 [functions.clue]
 verify_jwt = true
+
+[functions.bots]
+verify_jwt = true
