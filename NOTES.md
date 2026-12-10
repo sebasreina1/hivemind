@@ -3,3 +3,29 @@
 ## 2026-12-10 — Claude
 - MVP escrito: schema, Edge Function `embed`, `index.html`. Sintaxis JS verificada con `node --check`; aún sin probar contra un proyecto real.
 - Pendiente: crear proyecto, ejecutar el schema, desplegar `embed`, rellenar `config.js`, probar con 2 ventanas y publicar en una URL pública para el QR.
+
+## 2026-12-10 — Conexiones y seguridad (feat/backend)
+
+### Tareas 1 y 2 hechas: revisión + hardening
+- Revisión: `avg(vector)` sobre `vector(384)` y `<=>` coseno están bien; el centroide no está normalizado, pero el coseno no depende de la escala. Realtime + RLS (`select` para `authenticated`) es correcto. `Supabase.ai.Session("gte-small")` con `mean_pool` + `normalize` da 384 dimensiones.
+- Problemas encontrados y corregidos en la migración NUEVA `supabase/migrations/20261210010000_hardening.sql`:
+  1. Un cliente podía insertar su propio `embedding` (trampa para ser 👑) o `created_at`. Ahora hay privilegios por columna: answers solo `round_id, username, color, content`; rounds solo `prompt, created_by`.
+  2. `color` era texto libre que acaba en `--c` (inyección CSS `url()`). Ahora exige `^#[0-9a-fA-F]{6}$`. Los COLORS de main.js lo cumplen.
+  3. Rondas sin límite. Trigger: 3 por jugador por minuto y 1 cada 5 s en total (error `P0001` con un mensaje para mostrar).
+  4. Respuestas solo a rondas de menos de 15 min.
+  5. Políticas en `realtime.messages` para el canal privado `hive` (Broadcast/Presence).
+- `embed`: ahora comprueba que el que llama es dueño de la respuesta, embebe una sola vez (`where embedding is null`), valida `id` y no filtra los errores internos.
+- `docs/SECURITY.md`: modelo de amenazas + checklist de despliegue.
+- Sin probar contra un proyecto real (no hay Postgres/Deno en local). Se verifica en la tarea 3.
+
+### Nuevo RPC para el líder
+`hall_of_fame(p_limit int default 10) → table(user_id uuid, username text, color text, kings int, weirdos int, answers int)`
+Uso: `sb.rpc("hall_of_fame", { p_limit: 10 })`. Ordena por 👑 y luego 👽. Solo cuenta rondas con ≥2 respuestas con embedding.
+
+### Peticiones al líder (`js/main.js`)
+- [ ] Canal privado: `sb.channel("hive", { config: { private: true, presence: { key: me.id }, broadcast: { self: false } } })`. Cuando funcione, desactivar "Allow public access" en Realtime (ver SECURITY.md).
+- [ ] Mostrar los errores `P0001` (rate limit / ronda cerrada): `error.message` ya trae el texto 🐝.
+- [ ] Al crear una ronda no hace falta enviar `created_by` (sale del default), aunque enviarlo sigue funcionando.
+
+### Tarea 3: pendiente, bloqueada
+Necesito la URL del proyecto, el project ref y un `SUPABASE_ACCESS_TOKEN` (o un `npx supabase login`) para `db push` + `functions deploy embed` + la prueba de punta a punta.
