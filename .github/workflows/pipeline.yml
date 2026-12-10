@@ -1,0 +1,92 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: CI checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: JS syntax
+        run: for f in js/*.js; do node --check --input-type=module < "$f" && echo "ok $f"; done
+      - name: index.html references exist
+        run: |
+          for ref in css/style.css js/main.js; do grep -q "$ref" index.html || { echo "missing $ref"; exit 1; }; test -f "$ref"; done
+      - name: No secrets in client code
+        run: |
+          if grep -rniE 'service_role|sb_secret_|SUPABASE_SERVICE' index.html js css; then
+            echo "::error::Server secret referenced in client code"; exit 1; fi
+      - name: config.js is not committed
+        run: test ! -f config.js
+
+  deploy-supabase:
+    name: Deploy DB + Edge Function
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Skip if not configured
+        id: cfg
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ]; then
+            echo "::warning::SUPABASE_ACCESS_TOKEN secret / SUPABASE_PROJECT_REF variable not set — skipping Supabase deploy"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Push migrations
+        if: steps.cfg.outputs.skip != 'true' && env.SUPABASE_DB_PASSWORD != ''
+        run: |
+          supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
+          supabase db push -p "$SUPABASE_DB_PASSWORD"
+      - name: Deploy embed function
+        if: steps.cfg.outputs.skip != 'true'
+        run: supabase functions deploy embed --project-ref "$PROJECT_REF"
+
+  deploy-pages:
+    name: Deploy site (GitHub Pages)
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site with config.js
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          mkdir -p _site
+          cp -r index.html css js _site/
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY repo variables not set — site will show the config error"
+          fi
+          printf 'window.HIVEMIND_CONFIG = { url: "%s", key: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_KEY" > _site/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
