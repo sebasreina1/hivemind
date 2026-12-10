@@ -286,7 +286,7 @@ function clueView() {
     autocapitalize: "off", spellcheck: "false", enterkeyhint: "send", required: true,
     oninput: (e) => { const v = e.target.value.replace(/\s+/g, ""); if (v !== e.target.value) e.target.value = v; S.draftClue = v; } });
   input.value = S.draftClue;
-  const form = h("form", { class: "dock clue-form", onsubmit: async (e) => {
+  const form = h("form", { class: "dock clue-form", style: r.is_faker ? "background:transparent" : null, onsubmit: async (e) => {
       e.preventDefault();
       const clue = input.value.replace(/\s+/g, "").slice(0, 24);
       if (!clue) return input.focus();
@@ -297,7 +297,7 @@ function clueView() {
     } },
     input, h("button", { class: "btn btn-primary", type: "submit", disabled: S.busy }, S.busy ? "…" : "Send"));
   return h("section", { style: "display:grid;gap:16px" }, head, roleCard(),
-    h("p", { class: "muted hint", text: r.is_faker ? "Give a clue vague enough to blend in." : "Prove you know it, without giving it away." }),
+    h("p", { class: "muted hint", style: r.is_faker ? "color:var(--paper,#f6ecd6);font-weight:700" : null, text: r.is_faker ? "Give a clue vague enough to blend in." : "Prove you know it, without giving it away." }),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null, form);
 }
 
