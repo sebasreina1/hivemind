@@ -205,3 +205,12 @@ Classes:
 - Conteo de votos: los bots votan **dentro de `reveal`**, así que el host solo debe esperar votos de humanos (`players.is_bot = false`).
 - Límite de CPU de Edge Functions: ~14 embeddings por llamada. Por eso el vocabulario ya está precalculado. Si añadís palabras a `clue_vocab`, calentadlas con `POST bots { warm: true }` (10 por llamada, repetir hasta `missing: 0`).
 - Se eliminaron las FK de `players/roles/clues/votes` hacia `auth.users` (los bots no tienen usuario de auth). Los humanos siguen protegidos por RLS (`= auth.uid()`).
+
+## 2026-12-10 — DESIGN: black / red / gold room (feat/design)
+- Sebastian asked for black with red and gold, more dynamic. In `style.css` (global, so it also sits behind the host screens):
+  - Background: black velvet, red glow off the floor, faint gold art-deco sunburst, vignette, thin gold deco frame with stepped corners (`html::before`).
+  - Motion: a gold searchlight sweeps the room and flickers (`body::before`), a red beam crosses the other way (`#screen::before`), gold dust drifts (`html::after`). `#screen > *` gets `z-index: 1` so content sits above the light. `body::after` stays free for `countdown-hot`.
+  - Gold accents: tokens `--gold --gold-2 --gold-ink --gold-dim`; gold timer, points (`.delta`), default `.btn`, `.category`, kicker rule, `.pin`; a gold frame inside `.role-card`; a glint across `.btn-primary`; the secret word tracks in; a siren sweep and tremble on `.faker-card`; vote rows lift with a gold edge on hover.
+  - `.now` (UX's instruction strip) is restyled as a gold-trimmed dark note; `--mustard` now points to `--gold`.
+- Architect: if `screens.css` sets its own `body` background it will hide the room. Please leave `body`/`html` backgrounds to `style.css`, or tell me and I'll move the room into a class.
+- All loops stop under prefers-reduced-motion.

@@ -7,14 +7,16 @@
 
 :root {
   /* wall (neutral ramp, warm) */
-  --wall: #12100e; --wall-2: #1a1814; --wall-3: #24211c; --wall-4: #302c25;
+  --wall: #0a0707; --wall-2: #150e0e; --wall-3: #211616; --wall-4: #2e1f1e;
   --hair: rgba(241, 230, 204, .10); --hair-2: rgba(241, 230, 204, .18);
   /* text on the wall */
   --t1: #f1e6cc; --t2: #b8ad95; --t3: #7f7663;
   /* paper + manila */
   --paper: #f3ecdc; --paper-2: #e6dcc6; --manila: #d8b675; --manila-2: #c39f5c; --ink: #1d1913; --ink-2: #4a4234; --ink-3: #6f6552;
   /* the one accent */
-  --red: #c42f1d; --red-2: #e0442f; --red-ink: #8f1f12;
+  --red: #b8231b; --red-2: #e33b2c; --red-ink: #7e140e;
+  --gold: #d4a64c; --gold-2: #f1d08a; --gold-ink: #3b2808; --gold-dim: rgba(212, 166, 76, .32);
+  --mustard: var(--gold); /* legacy name still read by player.js */
   --good: #7d9c5f;
   --display: "Bebas Neue", "Arial Narrow", sans-serif;
   --type: "Courier Prime", "Courier New", monospace;
@@ -31,9 +33,46 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; background: var(--wall); color: var(--t1);
   font: 400 var(--fs)/1.4 var(--type); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-/* the lamp: one warm light from above, the only gradient on the page */
+/* THE ROOM — black velvet, a red glow off the floor, a gold art-deco sunburst, one lamp overhead */
+html { background: var(--wall); }
 body { min-height: 100dvh;
-  background: radial-gradient(ellipse 70% 60% at 50% -12%, rgba(240, 214, 160, .16), rgba(240, 214, 160, .04) 55%, transparent 75%) fixed, var(--wall); }
+  background:
+    radial-gradient(ellipse 60% 45% at 50% -8%, rgba(241, 208, 138, .16), transparent 70%),
+    radial-gradient(ellipse 95% 50% at 50% 112%, rgba(184, 35, 27, .42), rgba(184, 35, 27, .12) 45%, transparent 72%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, .65) 100%),
+    repeating-conic-gradient(from -90deg at 50% 115%, rgba(212, 166, 76, .06) 0 .9deg, transparent .9deg 6deg),
+    var(--wall);
+  background-attachment: fixed; }
+/* gold deco frame with stepped corners */
+html::before { content: ""; position: fixed; inset: 10px; z-index: 0; pointer-events: none; border: 1px solid var(--gold-dim);
+  box-shadow: inset 0 0 0 4px transparent, inset 0 0 0 5px rgba(212, 166, 76, .14);
+  background:
+    linear-gradient(var(--gold), var(--gold)) top 6px left 6px / 34px 2px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top 6px left 6px / 2px 34px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top 6px right 6px / 34px 2px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) top 6px right 6px / 2px 34px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom 6px left 6px / 34px 2px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom 6px left 6px / 2px 34px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom 6px right 6px / 34px 2px no-repeat,
+    linear-gradient(var(--gold), var(--gold)) bottom 6px right 6px / 2px 34px no-repeat; }
+/* gold dust drifting through the light */
+html::after { content: ""; position: fixed; inset: -20%; z-index: 0; pointer-events: none; opacity: .55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 22%, var(--gold-2), transparent 70%), radial-gradient(1.2px 1.2px at 68% 8%, var(--gold-2), transparent 70%),
+    radial-gradient(1px 1px at 38% 64%, var(--gold-2), transparent 70%), radial-gradient(1.8px 1.8px at 84% 52%, var(--gold), transparent 70%),
+    radial-gradient(1.2px 1.2px at 22% 88%, var(--gold-2), transparent 70%), radial-gradient(1px 1px at 56% 36%, #fff, transparent 70%);
+  background-size: 340px 340px, 260px 260px, 420px 420px, 300px 300px, 380px 380px, 220px 220px;
+  animation: dust 38s linear infinite; }
+/* the searchlight: a gold beam that sweeps the room and flickers like an old lamp */
+body::before { content: ""; position: fixed; top: -8vh; left: -50vw; width: 200vw; height: 150vh; z-index: 0; pointer-events: none;
+  background: conic-gradient(from 180deg at 50% 0%, transparent 0 166deg, rgba(241, 208, 138, .07) 172deg, rgba(241, 208, 138, .14) 180deg,
+    rgba(241, 208, 138, .07) 188deg, transparent 194deg);
+  transform-origin: 50% 0; mix-blend-mode: screen; animation: sweep 11s ease-in-out infinite alternate, flicker 7s steps(1) infinite; }
+/* a second, red beam crossing the other way */
+#screen::before { content: ""; position: fixed; top: -8vh; left: -50vw; width: 200vw; height: 150vh; z-index: -1; pointer-events: none;
+  background: conic-gradient(from 180deg at 50% 0%, transparent 0 170deg, rgba(227, 59, 44, .10) 180deg, transparent 190deg);
+  transform-origin: 50% 0; mix-blend-mode: screen; animation: sweep 15s ease-in-out -6s infinite alternate-reverse; }
+#screen > * { position: relative; z-index: 1; }
 ::selection { background: var(--red); color: var(--t1); }
 button, input, select, textarea { font: inherit; color: inherit; }
 img { max-width: 100%; }
@@ -68,7 +107,7 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
 .kicker, .card-title { display: block; font: 700 13px/1.3 var(--type); letter-spacing: .02em; color: var(--t2); }
 .card-title { color: var(--ink-3); margin-bottom: 8px; }
 .card-dark .card-title { color: var(--t3); }
-.kicker::before { content: ""; display: inline-block; width: 1.6em; height: 2px; background: var(--red); vertical-align: .3em; margin-right: .6em; }
+.kicker::before { content: ""; display: inline-block; width: 1.6em; height: 2px; background: var(--gold); vertical-align: .3em; margin-right: .6em; }
 .tagline, .sub { color: var(--t2); max-width: 36ch; }
 .muted { color: var(--t3); }
 .card .muted { color: var(--ink-3); }
@@ -79,15 +118,19 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
 .url { font: 400 14px var(--type); color: var(--ink-3); word-break: break-all; }
 
 /* ───────── buttons ───────── */
-.btn { --bg: var(--paper); --fg: var(--ink); --edge: #000;
+.btn { --bg: var(--gold); --fg: var(--gold-ink); --edge: #2a1c05; position: relative; overflow: hidden;
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   min-height: 56px; padding: 8px 24px 4px; border: 2px solid var(--edge); border-radius: 8px;
   background: var(--bg); color: var(--fg); font: 400 26px/1 var(--display); letter-spacing: .05em;
   text-decoration: none; cursor: pointer; user-select: none; touch-action: manipulation;
   box-shadow: 0 5px 0 var(--edge); transition: transform .08s var(--ease), box-shadow .08s var(--ease), background-color .15s; }
-.btn:hover { background-color: color-mix(in srgb, var(--bg), #fff 8%); }
+.btn:hover { background-color: color-mix(in srgb, var(--bg), #fff 10%); }
+/* a glint runs across the primary button every few seconds */
+.btn-primary:not(:disabled)::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(241, 208, 138, .45) 50%, transparent 65%); transform: translateX(-120%);
+  animation: glint 4.5s var(--ease) 1.2s infinite; }
 .btn:active, .btn.pressed { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
-.btn:focus-visible { outline: 3px solid var(--t1); outline-offset: 3px; }
+.btn:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 3px; }
 .btn:disabled, .btn[aria-disabled="true"] { --bg: var(--wall-4); --fg: var(--t3); --edge: #0b0a08; cursor: not-allowed;
   transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
 .btn-primary { --bg: var(--red); --fg: var(--t1); --edge: #4a0f07; }
@@ -105,19 +148,19 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
   background: var(--paper); color: var(--ink); font: 700 22px var(--type); outline: none;
   box-shadow: inset 0 3px 0 rgba(0, 0, 0, .12); transition: box-shadow .15s; }
 .input::placeholder { color: var(--ink-3); font-weight: 400; }
-.input:focus { box-shadow: inset 0 3px 0 rgba(0, 0, 0, .12), 0 0 0 3px var(--red); }
+.input:focus { box-shadow: inset 0 3px 0 rgba(0, 0, 0, .12), 0 0 0 3px var(--gold); }
 .input-pin { text-align: center; font: 400 48px/1 var(--display); letter-spacing: .3em; padding: 12px 0 6px .3em; text-transform: uppercase; }
 /* thumb dock: input + button pinned to the bottom of the phone */
 .dock { position: sticky; bottom: 0; z-index: 10; display: flex; gap: 8px; align-items: stretch;
   margin: auto -16px calc(-1 * max(16px, env(safe-area-inset-bottom)));
-  padding: 12px 16px max(16px, env(safe-area-inset-bottom)); background: var(--wall); border-top: 1px solid var(--hair); }
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom)); background: rgba(10, 7, 7, .92); border-top: 1px solid var(--gold-dim); }
 .dock .input { flex: 1; min-width: 0; }
 .dock .btn { flex: none; padding-inline: 20px; }
 
 /* ───────── cards: paper, manila, wall ───────── */
 .card { position: relative; background: var(--paper); color: var(--ink); border-radius: var(--r); padding: 20px;
   box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 12px 28px rgba(0, 0, 0, .55), 0 2px 4px rgba(0, 0, 0, .4); }
-.card-dark { background: var(--wall-2); color: var(--t1); box-shadow: inset 0 0 0 1px var(--hair); }
+.card-dark { background: rgba(21, 14, 14, .88); color: var(--t1); box-shadow: inset 0 0 0 1px var(--gold-dim); }
 .card h2:not(.card-title) { font: 400 30px/1 var(--display); letter-spacing: .03em; margin-bottom: 8px; }
 /* case file: manila folder with a tab */
 .card.tab, .case-file { background: var(--manila); color: var(--ink); margin-top: 28px; }
@@ -128,29 +171,32 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
   background: rgba(241, 230, 204, .55); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 
 /* secret word */
-.word { font: 400 clamp(56px, 20vw, 120px)/.9 var(--display); letter-spacing: .02em; text-align: center; color: var(--ink);
+.word { animation: track-in .7s var(--ease) .15s both; font: 400 clamp(56px, 20vw, 120px)/.9 var(--display); letter-spacing: .02em; text-align: center; color: var(--ink);
   word-break: break-word; margin: 8px 0 12px; }
-.category { display: inline-block; font: 700 14px var(--type); padding: 5px 10px 4px; border-radius: 4px;
-  background: var(--ink); color: var(--paper); }
+.category { display: inline-block; font: 700 14px var(--type); padding: 5px 12px 4px; border-radius: 3px;
+  background: var(--ink); color: var(--gold-2); box-shadow: inset 0 0 0 1px var(--gold-dim); }
 .card-dark .category { background: var(--wall-4); color: var(--t1); }
-.role-card { text-align: center; padding: 28px 20px; }
+.role-card { text-align: center; padding: 32px 22px; outline: 1px solid var(--gold); outline-offset: -9px; }
 .role-card .card-title { text-align: center; }
 /* YOU ARE THE FAKER: the whole phone goes red */
 .faker-card { background: var(--red); color: var(--t1); text-align: center; min-height: 58dvh;
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px;
   box-shadow: 0 0 0 100vmax var(--red); clip-path: inset(0 -100vmax); }
-.faker-card .word { color: var(--t1); }
+.faker-card .word { color: var(--t1); animation: tremble .5s var(--ease) .45s 2; }
+.faker-card { outline-color: var(--gold-2); overflow: hidden; }
+.faker-card::after { content: ""; position: absolute; inset: 0 -100vmax; pointer-events: none;
+  background: linear-gradient(100deg, transparent 40%, rgba(255, 220, 200, .22) 50%, transparent 60%); animation: siren 2.6s linear infinite; }
 .faker-card .card-title, .faker-card .muted { color: rgba(241, 230, 204, .75); }
 .faker-card .big { max-width: 26ch; }
 .faker-card .category { background: var(--t1); color: var(--red-ink); }
 
 /* ───────── PIN + QR ───────── */
-.pin { font: 400 clamp(88px, 16vw, 240px)/.86 var(--display); letter-spacing: .1em; color: var(--ink);
+.pin { font: 400 clamp(88px, 16vw, 240px)/.86 var(--display); letter-spacing: .1em; color: var(--gold-2);
   display: flex; gap: .06em; justify-content: center; font-variant-numeric: tabular-nums; }
 .pin > span { display: inline-block; }
 .pin-label { font: 700 clamp(14px, 1.4vw, 24px) var(--type); color: var(--ink-2); text-align: center; }
 .pin-badge { font: 400 15px var(--type); color: var(--t2); }
-.pin-badge b { font: 400 28px var(--display); letter-spacing: .1em; color: var(--t1); vertical-align: -.1em; }
+.pin-badge b { font: 400 28px var(--display); letter-spacing: .1em; color: var(--gold-2); vertical-align: -.1em; }
 /* QR: a white slip clipped to the file */
 .qr { position: relative; display: inline-grid; place-items: center; background: #fff; padding: 12px; border-radius: 2px;
   box-shadow: 0 2px 0 rgba(0, 0, 0, .2), 0 8px 18px rgba(0, 0, 0, .3); transform: rotate(-1.5deg); }
@@ -159,10 +205,10 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
 .qr img, .qr canvas, .qr svg { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 
 /* ───────── timer ───────── */
-.timer { font: 400 clamp(64px, 10vw, 180px)/.85 var(--display); color: var(--t1); font-variant-numeric: tabular-nums;
+.timer { font: 400 clamp(64px, 10vw, 180px)/.85 var(--display); color: var(--gold-2); text-shadow: 0 0 24px rgba(212, 166, 76, .35); font-variant-numeric: tabular-nums;
   min-width: 2ch; text-align: center; transition: color .2s; }
 .timer:empty { display: none; }
-.timer.hot { color: var(--red-2); animation: pulse 1s var(--ease) infinite; }
+.timer.hot { color: var(--red-2); text-shadow: 0 0 28px rgba(227, 59, 44, .6); animation: pulse 1s var(--ease) infinite; }
 .timer-bar { height: 8px; border-radius: 4px; background: var(--wall-3); overflow: hidden; }
 .timer-bar > i { display: block; height: 100%; width: calc(var(--p, 1) * 100%); background: var(--t1); transition: width 1s linear; }
 .timer-bar.hot > i { background: var(--red-2); }
@@ -198,9 +244,9 @@ body.countdown-hot::after { content: ""; position: fixed; inset: 0; pointer-even
 .p-top .chip .name { white-space: nowrap; }
 .p-top .category { background: var(--wall-3); color: var(--t2); }
 .p-top .mute { font-size: 14px; }
-.delta { display: inline-block; font: 400 56px/1 var(--display); color: var(--good); font-variant-numeric: tabular-nums; animation: rise-in .5s var(--ease) both; }
+.delta { display: inline-block; font: 400 56px/1 var(--display); color: var(--gold-2); text-shadow: 0 0 24px rgba(212, 166, 76, .45); font-variant-numeric: tabular-nums; animation: rise-in .5s var(--ease) both; }
 .delta.neg { color: var(--t3); }
-.delta.up { color: var(--good); }
+.delta.up { color: var(--gold-2); }
 
 /* ───────── evidence cards (clues) ───────── */
 .clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 24px 20px;
@@ -233,6 +279,7 @@ body.countdown-hot::after { content: ""; position: fixed; inset: 0; pointer-even
 .vote-btn::before { content: ""; width: 56px; aspect-ratio: 1; border-radius: 4px; background: var(--mug), var(--c); }
 .vote-btn .name { font: 400 30px/1 var(--display); letter-spacing: .03em; padding-top: 4px; overflow: hidden; text-overflow: ellipsis; }
 .vote-btn .clue-word { font: 700 17px var(--type); color: var(--ink-2); text-align: right; }
+.vote-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 7px 0 #000, 0 0 0 2px var(--gold); }
 .vote-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #000; }
 .vote-btn.selected { background: var(--red); color: var(--t1); transform: translateY(4px); box-shadow: 0 1px 0 #000; }
 .vote-btn.selected .clue-word { color: var(--t1); }
@@ -299,7 +346,7 @@ body.countdown-hot::after { content: ""; position: fixed; inset: 0; pointer-even
 
 /* ───────── PHONE screens (player.js) ───────── */
 .player { display: flex; flex-direction: column; gap: 16px; flex: 1; }
-.p-top { position: sticky; top: 0; z-index: 5; margin: -4px -16px 0 !important; padding: 8px 16px; background: var(--wall); border-bottom: 1px solid var(--hair); }
+.p-top { position: sticky; top: 0; z-index: 5; margin: -4px -16px 0 !important; padding: 8px 16px; background: rgba(10, 7, 7, .9); border-bottom: 1px solid var(--gold-dim); }
 .card.join { display: grid; gap: 14px; background: transparent; color: var(--t1); box-shadow: none; padding: 8vh 0 0; }
 .card.join .logo { font-size: clamp(64px, 24vw, 120px); justify-self: start; margin-bottom: 12px; }
 .card.join .tagline { font-size: 18px; color: var(--t2); margin-bottom: 8px; }
@@ -312,6 +359,10 @@ body.countdown-hot::after { content: ""; position: fixed; inset: 0; pointer-even
 .vote h2.card-title { font: 400 34px/1 var(--display) !important; letter-spacing: .03em; color: var(--t1); text-align: center; }
 .result .big { font: 400 32px var(--display); letter-spacing: .03em; }
 .hint { font-size: 15px; }
+/* UX's "NOW" instruction strip: a gold-trimmed note instead of a yellow slab */
+.now { background: rgba(21, 14, 14, .92) !important; color: var(--t1) !important; border: 1px solid var(--gold-dim) !important;
+  border-left: 4px solid var(--gold) !important; border-radius: 4px !important; font: 700 16px/1.35 var(--type) !important; animation: rise-in .35s var(--ease) both; }
+.now > span:first-child { color: var(--gold-2); opacity: 1 !important; }
 /* clue screen: the input dock sits at the bottom, under the thumb */
 .player > section:has(> .dock) { display: flex !important; flex-direction: column; flex: 1; }
 .player > section:has(> .dock) > .dock { margin-top: auto; }
@@ -338,6 +389,13 @@ body.countdown-hot::after { content: ""; position: fixed; inset: 0; pointer-even
 }
 
 /* ───────── motion ───────── */
+@keyframes sweep { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+@keyframes flicker { 0%, 100% { opacity: 1; } 91% { opacity: .55; } 92% { opacity: 1; } 95% { opacity: .7; } 96% { opacity: 1; } }
+@keyframes dust { to { transform: translate(-60px, -140px); } }
+@keyframes glint { 0% { transform: translateX(-120%); } 30%, 100% { transform: translateX(120%); } }
+@keyframes siren { from { transform: translateX(-50%); } to { transform: translateX(50%); } }
+@keyframes track-in { from { letter-spacing: .5em; opacity: 0; filter: blur(6px); } }
+@keyframes tremble { 25% { transform: translateX(-4px) rotate(-1deg); } 50% { transform: translateX(4px) rotate(1deg); } 75% { transform: translateX(-2px); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes pin-up { from { opacity: 0; transform: translateY(-16px) rotate(-6deg); } }
 @keyframes deal { from { opacity: 0; transform: translateY(-20px) rotate(-4deg); } }
