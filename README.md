@@ -41,4 +41,4 @@ CI/CD (`.github/workflows/pipeline.yml`) runs syntax and secret checks on every 
 Built in one evening by a team of Claude Code agents (architecture, design, UX, connections & security, QA) working in parallel git worktrees. It started as HIVEMIND and pivoted to FAKER mid-hackathon.
 
 ## Credits
-canvas-confetti (ISC) · qrcode-generator (MIT) · Google Fonts: Bebas Neue, Courier Prime (OFL) · gte-small embeddings via Supabase Edge Runtime.
+canvas-confetti (ISC) · qrcode-generator (MIT) · Google Fonts: Bungee, Rubik (OFL) · gte-small embeddings via Supabase Edge Runtime.

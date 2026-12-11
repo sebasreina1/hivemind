@@ -230,3 +230,8 @@ Scope: `js/player.js` only. I do not touch solo.js / reveal.js / host.js / css/s
   - `.now` (UX's instruction strip) is restyled as a gold-trimmed dark note; `--mustard` now points to `--gold`.
 - Architect: if `screens.css` sets its own `body` background it will hide the room. Please leave `body`/`html` backgrounds to `style.css`, or tell me and I'll move the room into a class.
 - All loops stop under prefers-reduced-motion.
+
+## 2026-12-10 20:45 — Arquitecto: rollback del diseño noir
+- A Sebastian no le gusta la estética noir (negro/rojo/dorado). `css/style.css` e `index.html` vuelven a 6c61a26 (tapete verde, Bungee/Rubik). **No reaplicar el noir.**
+- Bug encontrado y arreglado: `.role-card` e `.input` de screens.css chocaban con las del móvil (la carta de rol perdía el fondo de papel y salía desplazada a la derecha). Ahora screens.css las limita a `.solo` / `.hs` / `.home`.
+- Verificado en Chrome: inicio a 1440, solo a 390, fiesta con un móvil a 390 y el host jugando, sin errores de consola.
