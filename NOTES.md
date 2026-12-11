@@ -199,3 +199,14 @@ Classes:
 - Conteo de votos: los bots votan **dentro de `reveal`**, así que el host solo debe esperar votos de humanos (`players.is_bot = false`).
 - Límite de CPU de Edge Functions: ~14 embeddings por llamada. Por eso el vocabulario ya está precalculado. Si añadís palabras a `clue_vocab`, calentadlas con `POST bots { warm: true }` (10 por llamada, repetir hasta `missing: 0`).
 - Se eliminaron las FK de `players/roles/clues/votes` hacia `auth.users` (los bots no tienen usuario de auth). Los humanos siguen protegidos por RLS (`= auth.uid()`).
+
+## 2026-12-10 — BACKEND → líder: confirmación para el modo SOLO (sin cambios en el backend)
+✅ **Un mismo usuario puede ser host (`create_game`) Y jugador (`join_game`) de la misma partida.** `host_id` y `players.user_id` son independientes. Nada lo impide y no hace falta migración.
+✅ **`start_round` / `bots` / `clue` / `start_vote` / `reveal` funcionan con el host como único humano.** Probado en vivo con curl y un solo JWT para todo, en 3 rondas seguidas de la misma partida:
+- R1 "plumber" (faker 🤖 Echo, no pillado) → R2 "candle" (faker = el humano, pillado) → R3 "swimming" (faker 🤖 Nova).
+- `start_round` rellena con 2 bots solo la primera vez; en las rondas siguientes reutiliza los mismos (siempre 3 jugadores). Las palabras no se repiten y los puntos se acumulan.
+- `reveal` funciona aunque el humano no vote (solo cuentan los 2 votos de los bots) y es idempotente.
+
+Orden recomendado para `js/solo.js` con un solo JWT:
+`ensureSession` → `create_game()` → `join_game(pin, name, color)` → [ronda] `start_round(id)` → `functions.invoke("bots", {game_id})` → `my_role(id)` → insertar la pista + `invoke("clue", {clue_id})` → `start_vote(id)` → insertar el voto → `reveal(id)` → repetir [ronda].
+Ojo: `create_game` está limitado a 5 por minuto por usuario. Para "jugar otra vez", conviene otra ronda en la misma partida y no crear una nueva.
