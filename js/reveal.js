@@ -30,7 +30,7 @@ export async function playReveal(root, r, { me = null, fx = {}, onNext, nextLabe
           h("div.rv-head", {}, h("span.rv-avatar", {}, initials(c.name)), h("span.rv-name", {}, c.name + (isMe ? " (you)" : ""))),
           h("div.rv-clue", {}, c.clue),
           h("div.rv-row", {}, h("span.rv-label", {}, "votes"), votes),
-          h("div.rv-meter", {}, h("span.rv-label", {}, "AI: close to the word"), h("span.rv-bar", {}, bar))),
+          h("div.rv-meter", {}, h("span.rv-label", {}, "AI match"), h("span.rv-bar", {}, bar))),
         h("div.rv-back", {},
           h("span.rv-back-kicker", {}, "FAKER"),
           h("span.rv-back-name", {}, c.name),

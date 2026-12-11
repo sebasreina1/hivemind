@@ -1,5 +1,12 @@
 /* screens.css: owned by the ARCHITECT. Menu, solo mode and the shared reveal.
    Builds on the tokens and components in style.css (felt table, paper cards, Bungee/Rubik, chunky .btn). */
+:root {
+  /* map the names screens.css uses onto Design's noir palette (style.css) */
+  --felt-2: var(--wall-2); --felt-3: var(--wall-4); --line: var(--hair-2); --mute: var(--t2);
+  --mint: var(--good); --mint-deep: #4f6e38; --sky: var(--gold-2); --red-deep: var(--red-ink);
+  --text: var(--type);
+}
+
 
 body.is-menu #screen, body.is-solo #screen { max-width: 1040px; }
 body.is-host #screen { overflow-y: auto; }
@@ -84,7 +91,7 @@ body.is-host #screen { overflow-y: auto; }
 
 .stepper { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0; flex-wrap: wrap; }
 .stepper li { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; border-radius: 999px; background: #0003; color: var(--mute); font-weight: 700; font-size: 14px; }
-.stepper b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--line); color: var(--paper); font-size: 13px; }
+.stepper b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ffffff2a; color: var(--paper); font-size: 13px; }
 .stepper li.on { background: var(--mustard); color: var(--ink); }
 .stepper li.on b { background: var(--ink); color: var(--mustard); }
 .stepper li.done b { background: var(--mint); color: var(--ink); }
@@ -169,7 +176,7 @@ body.is-host #screen { overflow-y: auto; }
 .rv.scanning .rv-bar { position: relative; }
 .rv.scanning .rv-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff8, transparent); animation: scan .8s linear infinite; }
 .rv-card.ai-pick .rv-front { outline: 5px solid var(--sky); outline-offset: 3px; }
-.rv-card.ai-pick::before { content: "🔎 AI accuses"; position: absolute; z-index: 3; top: -14px; right: 10px; padding: 4px 10px; border-radius: 8px;
+.rv-card.ai-pick::before { content: "🔎 AI accuses"; position: absolute; z-index: 5; top: -14px; right: 10px; padding: 4px 10px; border-radius: 8px;
   background: var(--sky); color: var(--ink); border: 2px solid var(--ink); font-weight: 900; font-size: 14px; animation: rise .3s ease-out; }
 .rv-card.flipped.ai-pick::before { transform: none; }
 .rv-back-kicker { font-family: var(--display); font-size: 18px; letter-spacing: .2em; color: var(--mustard); }
@@ -267,7 +274,15 @@ body.is-host .timer.hot { color: var(--paper); background: var(--red); border-co
   .demo-card { padding: 10px; }
   .evidence { grid-template-columns: 1fr 1fr; }
   .rv-cards { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .rv-card { min-height: 200px; }
+  .rv-card { min-height: 236px; }
+  .rv-front { padding: 12px 10px 10px; gap: 8px; }
+  .rv-name { font-size: 14px; }
+  .rv-label { font-size: 11px; letter-spacing: 0; }
+  .rv-card.ai-pick::before { top: -12px; right: 6px; font-size: 12px; padding: 2px 8px; }
+  .stepper { flex-wrap: nowrap; gap: 4px; }
+  .stepper li { padding: 4px; font-size: 13px; }
+  .stepper li:not(.on) { font-size: 0; gap: 0; }
+  .stepper li.on { padding-right: 12px; }
   .rv-top { justify-content: center; }
   .hs-lobby { grid-template-columns: 1fr; }
 }

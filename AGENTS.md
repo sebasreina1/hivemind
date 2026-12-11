@@ -5,13 +5,12 @@
 Memoria: `~/Documents/ChatGPT/Brain/Personal/hackathon/CONTEXT.md`. Traspasos en `NOTES.md`.
 
 ## Qué es
-Juego multijugador: una pregunta absurda, todos responden; cada respuesta se convierte en embedding (gte-small en Edge Function), se calcula el centroide con `avg(vector)` en Postgres y cada respuesta se coloca en la arena según su similitud: centro = 👑 hivemind, borde = 👽 weirdo.
+Juego de deducción social. Todos reciben la misma palabra secreta menos el faker, que solo conoce la categoría. Cada jugador da una pista de una palabra y luego se vota. Un detective IA (embeddings gte-small) acusa a la pista más lejana de la palabra. Hay modo solo (1 dispositivo contra bots IA) y modo fiesta (`?host` en pantalla grande, móviles por QR/PIN; el host puede jugar). Contrato: `docs/FAKER.md`. Visión general: `README.md`.
 
 ## Stack
-- `index.html` (marcado), `css/style.css`, `js/main.js` (juego: join, rondas, respuestas, arena) y `js/chaos.js` (cursores, emojis, meld, QR): sin build; supabase-js por esm.sh; configuración en `config.js` (ignorado por git, copiar de `config.example.js`).
-- `supabase/migrations/20261210000000_init.sql`: tablas `rounds` y `answers`, RLS, publicación Realtime y RPC `round_results`.
-- `supabase/functions/embed/index.ts`: `{ id }` → embedding → UPDATE (Realtime avisa a todos).
-- Funciones de Supabase usadas: Anonymous Auth, Realtime (Presence + Broadcast + postgres_changes), Edge Functions con `Supabase.ai`, pgvector, RLS.
+- Sin build: `index.html`, `css/style.css` (kit), `css/screens.css` (inicio, solo, host, revelación), `js/{api,app,solo,host,player,reveal,fx}.js`; supabase-js por jsDelivr; `config.js` ignorado por git.
+- Supabase: migraciones en `supabase/migrations/` (las de `rounds`/`answers`/`embed` son legado de HIVEMIND), Edge Functions `clue` y `bots`, RLS en todas las tablas.
+- CI/CD: `.github/workflows/pipeline.yml` (checks, despliegue de Supabase, Pages con cache-busting `?v=<sha>`).
 
 ## Reglas
 - Nunca poner la service role key en el cliente. La anon/publishable key es pública.
@@ -24,13 +23,13 @@ Cada agente trabaja en su propio worktree (nunca en `~/Code/projects/hackathon`,
 
 | Agente | Rol | Worktree / rama | Archivos propios |
 |---|---|---|---|
-| Líder (sesión principal) | Arquitectura, integración, CI/CD | `~/Code/projects/hackathon` · `main` | `js/api.js`, `js/app.js`, `js/host.js`, `docs/FAKER.md`, `AGENTS.md`, `README.md`, `.github/` |
+| Líder (sesión principal) | Arquitectura, integración, CI/CD | `~/Code/projects/hackathon` · `main` | `js/api.js`, `js/app.js`, `js/host.js`, `js/solo.js`, `js/reveal.js`, `css/screens.css`, `docs/FAKER.md`, `AGENTS.md`, `README.md`, `.github/` |
 | Diseño | Kit de UI de juego, pantallas del proyector y del móvil | `hackathon-wt/design` · `feat/design` | `index.html`, `css/style.css`, `assets/` |
 | UX | Pantallas del jugador y efectos | `hackathon-wt/ux` · `feat/ux` | `js/player.js`, `js/fx.js` |
 | Conexiones y seguridad | Esquema, RPCs, RLS y Edge Function `clue` | `hackathon-wt/backend` · `feat/backend` | `supabase/**`, `docs/SECURITY.md` |
 | QA y pitch | Pruebas, issues, pitch y demo | `hackathon-wt/qa` · `feat/qa` | `docs/TEST.md`, `docs/PITCH.md`, `docs/DEMO.md`, `scripts/` |
 
-- Para cambiar un archivo ajeno, se deja una petición en `NOTES.md` (sección del dueño); no se edita directamente. Los cambios en `js/main.js` los pide al líder quien los necesite.
+- Para cambiar un archivo ajeno, se deja una petición en `NOTES.md` (sección del dueño); no se edita directamente. Los cambios en archivos del líder se piden en `NOTES.md`.
 - Antes de cada commit: `for f in js/*.js; do node --check --input-type=module < "$f"; done`.
 - Nunca editar una migración ya fusionada: crear una nueva con timestamp posterior.
 - Para traer lo último de main: `git merge main` en tu worktree (sin rebase ni force-push).
