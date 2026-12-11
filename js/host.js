@@ -5,7 +5,7 @@
 // Layout: #screen > .hs  =  .hs-stage (re-rendered on every realtime event)  +  .hs-dock (the host-player
 // panel, rebuilt only when phase/round changes so typing is never interrupted).
 import { playReveal } from "./reveal.js";
-import { rpc, runBots, getGame, loadPlayers, loadClues, watchGame, secondsLeft, submitClue, vote, myId, COLORS, h } from "./api.js";
+import { rpc, runBots, runBotGuess, getGame, loadPlayers, loadClues, watchGame, secondsLeft, submitClue, vote, myId, COLORS, h } from "./api.js";
 
 let fx = {};
 import("./fx.js").then((m) => (fx = m)).catch(() => {});
@@ -55,6 +55,12 @@ async function phaseChanged() {
     if (me()) { try { S.role = await rpc.myRole(S.game.id); S.roleRound = S.game.round; } catch { S.role = null; } }
   }
   if (S.game.phase === "vote") { S.clues = await loadClues(S.game.id, S.game.round); fx.sfx?.horn?.(); }
+  if (S.game.phase === "guess") {
+    fx.sfx?.horn?.();
+    const fk = S.game.last_result?.faker;
+    const fakerIsBot = S.players.find((p) => p.user_id === fk?.user_id)?.is_bot;
+    if (fakerIsBot) setTimeout(() => runBotGuess(S.game.id).then((r) => r?.error && flash("The AI faker couldn't guess")), 2500);
+  }
   draw();
 }
 
@@ -74,7 +80,10 @@ const start = () => act(async () => {
 const addBot = () => act(async () => { await rpc.addBot(S.game.id); S.players = await loadPlayers(S.game.id); });
 const removeBot = (p) => act(async () => { await rpc.removeBot(S.game.id, p.id); S.players = await loadPlayers(S.game.id); });
 const toVote = () => act(() => rpc.startVote(S.game.id));
-const toReveal = () => act(async () => ({ phase: "reveal", last_result: await rpc.reveal(S.game.id) }));
+// reveal may go to 'guess' (caught faker gets a last chance) or straight to 'reveal': trust the server
+const toReveal = () => act(async () => { await rpc.reveal(S.game.id); return await getGame(S.game.id); });
+const skipGuess = () => act(async () => { await rpc.skipGuess(S.game.id); return await getGame(S.game.id); });
+const hostGuess = (word) => act(async () => { await rpc.fakerGuess(S.game.id, word); return await getGame(S.game.id); });
 
 function maybeAdvance() {
   const n = S.players.length, nh = humans().length;
@@ -93,6 +102,7 @@ function tick() {
   if (left === 0 && !S.busy) {
     if (S.game.phase === "clue") toVote();
     else if (S.game.phase === "vote") toReveal();
+    else if (S.game.phase === "guess") skipGuess();
   }
 }
 
@@ -104,13 +114,18 @@ function draw() {
     if (S.game.last_result && S.revealShown !== S.game.round) {
       S.revealShown = S.game.round;
       dock.replaceChildren(); S.dockKey = "reveal";
+      stage.classList.remove("settled"); S.viewKey = null;   // the reveal must animate
       const box = h("div.host-reveal");
       stage.replaceChildren(box);
       playReveal(box, S.game.last_result, { me: me() ? myId() : null, fx, onNext: start, nextLabel: "Next round ▶", big: true });
     } else if (!S.game.last_result) stage.replaceChildren(h("div.loading", {}, h("p", {}, "Counting votes…")));
     return;
   }
-  stage.replaceChildren(({ lobby, clue, vote: votePhase })[phase]?.() || lobby());
+  // entrance animations play once per phase; later realtime re-renders must not replay them (flicker)
+  const viewKey = `${phase}:${S.game.round}`;
+  stage.classList.toggle("settled", viewKey === S.viewKey);
+  S.viewKey = viewKey;
+  stage.replaceChildren(({ lobby, clue, vote: votePhase, guess: guessPhase })[phase]?.() || lobby());
   const key = `${phase}:${S.game.round}:${me() ? 1 : 0}:${S.myClue ? 1 : 0}:${S.myVote ? 1 : 0}:${S.role ? 1 : 0}`;
   if (key !== S.dockKey) { S.dockKey = key; dock.replaceChildren(...dockView(phase)); }
 }
@@ -184,6 +199,19 @@ function votePhase() {
       h("button.btn", { onclick: toReveal, disabled: S.busy }, "Reveal now 🔦")));
 }
 
+function guessPhase() {
+  const r = S.game.last_result || {};
+  const fk = r.faker || { name: "?", color: "#999" };
+  return h("div.hs-phase.hs-guess", {},
+    h("header.hs-head", {}, h("span.hs-round", {}, `Round ${S.game.round} · last chance`), timer()),
+    h("div.hs-caught", { "--c": fk.color },
+      h("span.hs-caught-stamp", {}, "CAUGHT!"),
+      h("span.hs-caught-name", {}, fk.name)),
+    h("h1.hs-big", {}, "…but the faker gets one last chance."),
+    h("p.hs-sub", {}, `If ${fk.name} guesses the secret word (category: ${r.category}), they steal the round.`),
+    h("div.hs-thinking", {}, "Guessing", h("i.dots", {}, h("i"), h("i"), h("i"))));
+}
+
 // ---------- the host as a player ----------
 function dockView(phase) {
   if (phase === "lobby") {
@@ -216,6 +244,14 @@ function dockView(phase) {
       S.myClue = v; fx.sfx?.buzz?.(); draw();
     } }, input, h("button.btn.btn-primary", { type: "submit" }, "Lock clue 🔒"));
     return [peek, form];
+  }
+  if (phase === "guess") {
+    const fk = S.game.last_result?.faker;
+    if (fk?.user_id !== myId()) return [];
+    const input = h("input.input", { maxlength: 24, placeholder: "the secret word is…", autocomplete: "off", autocapitalize: "off" });
+    return [h("form.hs-dock-card.hs-clue.hs-guess-form", { onsubmit: (e) => {
+      e.preventDefault(); const v = input.value.trim(); if (!v) return input.focus(); hostGuess(v);
+    } }, h("span.hs-dock-title", {}, "You got caught! Guess:"), input, h("button.btn.btn-primary", { type: "submit" }, "Steal it 🗝"))];
   }
   if (phase === "vote") {
     return [h("div.hs-dock-card" + (S.myVote ? ".ok" : ""), {}, S.myVote ? "Vote cast ✓ waiting for the others" : "You're playing: tap a card above to accuse.")];

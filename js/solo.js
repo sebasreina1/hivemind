@@ -1,7 +1,7 @@
 // SOLO mode: one person, one device, vs AI suspects. No QR, no second screen.
 // Flow per round: your card (word or FAKER) → your one-word clue → the AI suspects' clues are dealt →
 // you accuse → step-by-step reveal (shared with the party host) → next round.
-import { rpc, runBots, submitClue, vote, loadPlayers, loadClues, myId, COLORS, h } from "./api.js";
+import { rpc, runBots, runBotGuess, submitClue, vote, loadPlayers, loadClues, getGame, secondsLeft, myId, COLORS, h } from "./api.js";
 import { playReveal } from "./reveal.js";
 
 let fx = {};
@@ -175,7 +175,10 @@ async function doVote(uid, el) {
   await wait(700);
   loading("The suspects are voting…");
   try {
-    const result = await rpc.reveal(S.game.id);
+    await rpc.reveal(S.game.id);
+    let g = await getGame(S.game.id);
+    if (g.phase === "guess") g = await lastChance(g);   // the caught faker gets one guess
+    const result = g.last_result;
     root.replaceChildren();
     const box = h("div.solo-reveal");
     root.append(box);
@@ -183,6 +186,44 @@ async function doVote(uid, el) {
     const mine = result.scores.find((s) => s.user_id === myId());
     if (mine?.delta) fx.confetti?.();
   } catch (e) { fail(e); }
+}
+
+// ---------- the faker's last chance ----------
+async function lastChance(g) {
+  const fk = g.last_result.faker;
+  if (fk.user_id === myId()) {
+    // I'm the caught faker: one guess, 20 seconds
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = async (fn) => { if (done) return; done = true; clearInterval(t); loading("Checking your guess…");
+        try { await fn(); } catch {} resolve(await getGame(S.game.id)); };
+      const input = h("input.input.input-huge", { maxlength: 24, placeholder: "the word is…", autocomplete: "off", autocapitalize: "off" });
+      const clock = h("div.solo-timer", {}, secondsLeft(g.phase_ends_at) ?? 20);
+      screen(stepper(3),
+        h("div.caught-banner", {}, "CAUGHT!"),
+        h("h2.ask", {}, "Last chance: guess the secret word"),
+        h("p.lead", {}, `The category was “${g.last_result.category}”. Read the others' clues again. Guess right and you steal the round (+250).`),
+        clock,
+        h("form.clue-form", { onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); if (v) finish(() => rpc.fakerGuess(S.game.id, v)); } },
+          input, h("button.btn.btn-primary.btn-big.btn-block", { type: "submit" }, "Steal it 🗝")));
+      input.focus();
+      const t = setInterval(() => {
+        const left = secondsLeft(g.phase_ends_at) ?? 0;
+        clock.textContent = left; clock.classList.toggle("hot", left <= 5);
+        if (left <= 0) finish(() => rpc.skipGuess(S.game.id));
+      }, 250);
+    });
+  }
+  // a bot faker was caught: watch it guess
+  screen(stepper(3), h("div.caught-banner", {}, "CAUGHT!"),
+    h("h2.ask", {}, `${fk.name} gets one last chance…`),
+    h("p.lead", {}, `If it guesses the secret word, it steals the round.`),
+    h("div.loading", {}, h("div.spinner-cards", {}, h("i"), h("i"), h("i")), h("p", {}, "The AI is guessing…")));
+  await wait(1200);
+  const r = await runBotGuess(S.game.id);
+  let g2 = await getGame(S.game.id);
+  if (r?.error || g2.phase === "guess") { try { await rpc.skipGuess(S.game.id); } catch {} g2 = await getGame(S.game.id); }
+  return g2;
 }
 
 // ---------- utils ----------

@@ -40,7 +40,16 @@ export const rpc = {
   reveal: (id) => call("reveal", { p_game: id }),
   addBot: (id) => call("add_bot", { p_game: id }),
   removeBot: (id, playerId) => call("remove_bot", { p_game: id, p_player: playerId }),
+  fakerGuess: (id, guess) => call("faker_guess", { p_game: id, p_guess: guess }),
+  skipGuess: (id) => call("skip_guess", { p_game: id }),
 };
+
+/** Host only: when a BOT faker was caught, let it guess the word (phase 'guess'). */
+export async function runBotGuess(gameId) {
+  await ensureSession();
+  const { data, error } = await sb.functions.invoke("bots", { body: { game_id: gameId, action: "guess" } });
+  return error ? { error: error.message } : data;
+}
 
 /** Host only: ask the AI players to give their clues for the current round. */
 export async function runBots(gameId) {

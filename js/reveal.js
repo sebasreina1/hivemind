@@ -73,8 +73,31 @@ export async function playReveal(root, r, { me = null, fx = {}, onNext, nextLabe
   (fk ? fk.card : root.querySelector(".rv-cards")).append(stamp);
   caption.textContent = `${r.faker.name} was the faker${fakerHasCard ? "" : " (no clue given)"}: ` +
     (r.caught ? "the table caught them!" : "they fooled the table!");
-  if (r.caught) fx.confetti?.(); else fx.sfx?.horn?.();
+  if (r.caught && !r.stolen) fx.confetti?.(); else if (!r.caught) fx.sfx?.horn?.();
   await beat(2200);
+
+  // beat 2b: the caught faker's last chance
+  const g = r.guess;
+  if (r.caught && g && !g.pending) {
+    if (g.timeout) {
+      caption.textContent = `${r.faker.name} had one last chance to guess the word… and ran out of time.`;
+      await beat(1800);
+    } else {
+      caption.textContent = `…but ${r.faker.name} gets one last guess at the word: “${g.word}”`;
+      root.querySelector(".rv").classList.add("drumroll");
+      await beat(1600);
+      root.querySelector(".rv").classList.remove("drumroll");
+      if (g.correct) {
+        stamp.textContent = "STOLEN!"; stamp.className = "rv-stamp stolen";
+        caption.textContent = `RIGHT! ${r.faker.name} guessed the word and STOLE the round!`;
+        fx.sfx?.horn?.();
+      } else {
+        caption.textContent = `Wrong guess! The word was “${r.word}”. The table wins.`;
+        fx.confetti?.();
+      }
+      await beat(2200);
+    }
+  }
 
   // beat 3: the AI detective
   caption.textContent = "🔎 The AI detective knows the word and measures how close each clue is…";
@@ -90,7 +113,8 @@ export async function playReveal(root, r, { me = null, fx = {}, onNext, nextLabe
   await beat(1800);
 
   // beat 4: scores
-  caption.textContent = `${r.faker.name} was the faker and ${r.caught ? "got CAUGHT" : "ESCAPED"} · the AI was ${r.ai_correct ? "right" : "wrong"}`;
+  const fate = r.stolen ? "got caught but STOLE the round" : r.caught ? "got CAUGHT" : "ESCAPED";
+  caption.textContent = `${r.faker.name} was the faker and ${fate} · the AI was ${r.ai_correct ? "right" : "wrong"}`;
   scores.replaceChildren(...r.scores.map((s, i) => {
     const pts = h("b.rv-pts", {}, "0");
     const li = h("li.rv-score" + (s.user_id === me ? ".me" : ""), { "--c": s.color, "--i": i },
@@ -100,6 +124,7 @@ export async function playReveal(root, r, { me = null, fx = {}, onNext, nextLabe
     return li;
   }));
   scores.classList.add("shown");
+  await beat(1000);   // let the counters finish before offering the next round
   if (onNext) next.hidden = false;
 }
 
