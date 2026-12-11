@@ -126,3 +126,29 @@ embeddings are computed lazily and stored. It responds `{ok, clues:n}` in < 5 s.
 - host.js (ARCHITECT): lobby "Start" enabled with ≥1 human; "+ AI player 🤖" button (add_bot), removable chips;
   calls `bots` after start_round; vote counting only expects humans.
 - player.js (UX): 🤖 badge on bots; voting for bots is allowed.
+
+## v3: the faker's last chance (revancha)
+If the table CATCHES the faker, the faker gets one guess at the secret word before the final reveal.
+Guessing right steals the round.
+
+### Phases: lobby → clue → vote → **guess** (only if caught) → reveal
+- `reveal(p_game)` (changed): computes the votes as before. If `caught`: phase = 'guess', phase_ends_at = now() + 20 s,
+  and last_result is saved with `guess: {"pending": true}`. Scores are NOT applied yet. If not caught: as before.
+- `faker_guess(p_game bigint, p_guess text)` NEW. Callable by the faker of the current round (human), or by the host
+  when the faker is a bot (the `bots` function calls it with service_role). Only in phase 'guess'. Normalizes the guess
+  (lower, trim, plural s/es). Applies the scores: if `correct`, the faker gets +250 and the innocents get NO +100 for the
+  catch; otherwise the normal caught scoring applies (innocents who voted for the faker +100). Sets
+  `last_result.guess = {"word": p_guess, "correct": bool, "by": "human"|"bot"}`, last_result.scores with the final
+  deltas, `last_result.stolen = correct`, and phase = 'reveal'.
+- `skip_guess(p_game)` NEW, host only, phase 'guess' (the timer ran out): guess = {"timeout": true}, normal scoring,
+  phase = 'reveal'.
+- Edge Function `bots` (changed): `POST {game_id, action: "guess"}` with the host's JWT. If the faker is a bot: embed the
+  innocents' clues, take the centroid, pick the `word_bank` word in the round's category closest to it (pgvector),
+  and call faker_guess for the bot. Responds `{ok, guess}`.
+
+### Frontend
+- host.js / solo.js (ARCHITECT): phase 'guess' → a "LAST CHANCE" screen with a 20 s timer; if the faker is a bot the host
+  calls `bots {action:'guess'}`; at 0 → skip_guess. The shared reveal shows a beat after the stamp:
+  "…but they guessed “X”: STOLEN!" or "guessed “X”: wrong".
+- player.js (UX): phase 'guess' → the faker gets a big input "Guess the word to steal the round" with the category
+  shown; everyone else gets "Caught! The faker is guessing the word…". The result explains whether it was stolen.
