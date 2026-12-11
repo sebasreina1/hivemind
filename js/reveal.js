@@ -113,7 +113,7 @@ export async function playReveal(root, r, { me = null, fx = {}, onNext, nextLabe
   await beat(1800);
 
   // beat 4: scores
-  const fate = r.stolen ? "got caught but STOLE the round" : r.caught ? "got CAUGHT" : "ESCAPED";
+  const fate = r.stolen ? "got caught but STOLE the round" : r.caught ? (r.guess?.word ? "got CAUGHT and guessed wrong" : "got CAUGHT") : "ESCAPED";
   caption.textContent = `${r.faker.name} was the faker and ${fate} · the AI was ${r.ai_correct ? "right" : "wrong"}`;
   scores.replaceChildren(...r.scores.map((s, i) => {
     const pts = h("b.rv-pts", {}, "0");

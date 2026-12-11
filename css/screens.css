@@ -189,6 +189,7 @@ body.is-host #screen { overflow-y: auto; }
 .solo-timer { justify-self: center; font-family: var(--display); font-size: 56px; line-height: 1; padding: 4px 18px; border-radius: 14px; background: var(--ink); color: var(--mustard); border: 4px solid var(--mustard); }
 .solo-timer.hot { background: var(--red); color: var(--paper); }
 .hs-guess { justify-items: center; text-align: center; }
+.hs-guess .hs-head { justify-self: stretch; }
 .hs-caught { display: grid; justify-items: center; gap: 6px; }
 .hs-caught-stamp { padding: 4px 26px; font-family: var(--display); font-size: clamp(44px, 9vh, 96px); color: var(--red); border: 8px solid currentColor;
   border-radius: 14px; background: #fffe; transform: rotate(-8deg); animation: slam2 .45s cubic-bezier(.2, 1.4, .4, 1) both; }
