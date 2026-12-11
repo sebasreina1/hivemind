@@ -334,19 +334,34 @@ function voteView() {
     try { await call(vote(S.game.id, S.game.round, pid(p))); }
     catch (err) { S.myVote = null; S.error = /duplicate|23505/.test(errText(err)) ? "You already voted" : errText(err); draw(); }
   };
+  const onRed = !!S.role?.is_faker;
   const who = picked ? label(S.players.find((p) => pid(p) === picked)) : null;
   // the list stays after voting (#8.5): the picked one is highlighted, clues stay readable while you wait
   return h("section", { class: "vote", style: "display:grid;gap:16px" },
     h("div", { style: "display:flex;justify-content:center" }, timerEl()),
-    h("h2", { class: "card-title", style: "font-size:22px;text-align:center", text: S.role?.is_faker ? "BLAME SOMEONE 😈" : "WHO'S THE FAKER? 🕵️" }),
-    picked ? h("p", { class: "muted", style: "text-align:center", text: `You voted for ${who}.` }) : null,
+    picked ? h("p", { class: "muted", style: `text-align:center${onRed ? ";color:var(--paper,#f6ecd6);font-weight:700" : ""}`, text: `You voted for ${who}.` }) : null,
     h("div", { class: "vote-list" }, others.map((p) => {
       const clue = S.clues.find((c) => c.user_id === pid(p))?.clue;
-      return h("button", { class: `vote-btn${picked === pid(p) ? " selected" : ""}`, style: `--c:${p.color}`, type: "button",
+      const sel = picked === pid(p);
+      // on the faker's red screen a red "selected" button would vanish: draw it in ink instead
+      const selStyle = sel && onRed ? ";background:var(--ink,#111);color:var(--paper,#f6ecd6)" : "";
+      return h("button", { class: `vote-btn${sel ? " selected" : ""}`, style: `--c:${p.color}${selStyle}`, type: "button",
         disabled: picked != null, onclick: () => pick(p) },
         h("span", { class: "name", text: label(p) }), botBadge(p), clue ? h("span", { class: "clue-word", text: clue }) : null);
     })),
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
+}
+
+/** One line that explains the points, so "GOT AWAY +100" never looks like a bug. */
+function whyPoints(res, iAmFaker, delta) {
+  if (iAmFaker) {
+    if (!delta) return "They caught you, and so did the AI.";
+    const parts = [];
+    if (!res.caught) parts.push("+200 nobody caught you");
+    if (res.ai_suspect && !res.ai_correct) parts.push("+100 you fooled the AI");
+    return parts.join(" · ") || `+${delta}`;
+  }
+  return delta > 0 ? "You voted for the faker ✓" : "You didn't vote for the faker.";
 }
 
 function resultView() {
@@ -360,11 +375,12 @@ function resultView() {
   return h("section", { class: `result ${res.caught ? "caught" : "escaped"}`, style: "display:grid;gap:18px;text-align:center" },
     h("div", {}, h("span", { class: `stamp inline show${good ? " fooled" : ""}`, style: "font-size:clamp(34px,12vw,80px)", text: stamp })),
     h("div", { class: `delta${delta > 0 ? "" : " neg"}`, style: "font-size:56px", text: delta > 0 ? `+${delta}` : "+0" }),
+    h("p", { class: "big why", style: "margin:-8px 0 0", text: whyPoints(res, iAmFaker, delta) }),
     h("div", { class: "card" },
       h("p", { class: "card-title", text: "THE FAKER WAS" }),
       h("div", { class: "word", style: `font-size:${hugeSize(res.faker?.name || "?")};color:${res.faker?.color || "inherit"};text-shadow:3px 3px 0 var(--ink)`, text: res.faker?.name || "?" }),
       h("p", {}, "The word was ", h("b", { text: res.word || "?" }), "."),
-      res.ai_suspect ? h("p", { class: "muted" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
+      res.ai_suspect ? h("p", { style: "color:var(--ink-2,#444);font-weight:700" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
         res.ai_correct ? ", and got it right." : ", and got it wrong.") : null),
     me ? h("p", { class: "big", text: `${me.score} pts${rank >= 0 ? ` · #${rank + 1} of ${res.scores.length}` : ""}` }) : null,
     null);
