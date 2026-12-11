@@ -3,7 +3,9 @@
 //   innocent bot → clue_vocab word closest to the secret word (random among the top 5)
 //   faker bot    → it only knows the category: word closest to the CATEGORY (random among the top 5)
 // The clue is stored with its similarity to the secret word, so the AI detective judges it like anyone's.
-// POST { warm: true } (any signed-in user) precomputes missing clue_vocab embeddings in batches.
+// POST { game_id, action: "guess" } (host JWT, phase 'guess', faker is a bot): the bot embeds the innocents'
+//   clues, takes their centroid and guesses the word_bank word of the category closest to it (faker_guess).
+// POST { warm: true } (any signed-in user) precomputes missing clue_vocab + word_bank embeddings in batches.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const session = new Supabase.ai.Session("gte-small");
@@ -26,14 +28,56 @@ const embed = async (text: string) =>
 const toArray = (v: unknown): number[] => (typeof v === "string" ? JSON.parse(v) : (v as number[]));
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
-// fill up to `n` missing vocab embeddings; returns how many are still missing
+// fill up to `n` missing embeddings (clue_vocab first, then word_bank); returns how many are still missing
 async function warmVocab(n: number) {
   const { data } = await admin.from("clue_vocab").select("word").is("embedding", null).limit(n);
   for (const { word } of data ?? []) {
     await admin.from("clue_vocab").update({ embedding: await embed(word) }).eq("word", word);
   }
-  const { count } = await admin.from("clue_vocab").select("word", { count: "exact", head: true }).is("embedding", null);
-  return count ?? 0;
+  const left = n - (data?.length ?? 0);
+  if (left > 0) {
+    const { data: wb } = await admin.from("word_bank").select("id, word").is("embedding", null).limit(left);
+    for (const w of wb ?? []) {
+      await admin.from("word_bank").update({ embedding: await embed(w.word) }).eq("id", w.id).is("embedding", null);
+    }
+  }
+  const [{ count: a }, { count: b }] = await Promise.all([
+    admin.from("clue_vocab").select("word", { count: "exact", head: true }).is("embedding", null),
+    admin.from("word_bank").select("id", { count: "exact", head: true }).is("embedding", null),
+  ]);
+  return (a ?? 0) + (b ?? 0);
+}
+
+// the faker bot's last chance: centroid of the innocents' clues → closest word of the category
+async function botGuess(game: { id: number; round: number; word_id: number }) {
+  const [{ data: roles }, { data: bots }, { data: clues }, { data: word }] = await Promise.all([
+    admin.from("roles").select("user_id, is_faker").eq("game_id", game.id).eq("round", game.round),
+    admin.from("players").select("user_id").eq("game_id", game.id).eq("is_bot", true),
+    admin.from("clues").select("user_id, clue").eq("game_id", game.id).eq("round", game.round),
+    admin.from("word_bank").select("category").eq("id", game.word_id).single(),
+  ]);
+  const faker = roles?.find((r) => r.is_faker)?.user_id;
+  if (!faker || !bots?.some((b) => b.user_id === faker)) return json({ error: "the faker is human" }, 409);
+
+  const innocentClues = (clues ?? []).filter((c) => c.user_id !== faker).map((c) => c.clue.toLowerCase()).slice(0, 8);
+  let guess: string | null = null;
+  if (innocentClues.length) {
+    const vecs = [];
+    for (const c of innocentClues) vecs.push(await embed(c));
+    const centroid = vecs[0].map((_, i) => vecs.reduce((s, v) => s + v[i], 0) / vecs.length);
+    const norm = Math.hypot(...centroid) || 1;
+    const { data } = await admin.rpc("bot_guess_word", {
+      p_vec: centroid.map((x) => x / norm), p_category: word.category,
+    });
+    guess = data as string | null;
+  }
+  if (!guess) {   // no clues or no embeddings: a random word of the category
+    const { data: ws } = await admin.from("word_bank").select("word").eq("category", word.category);
+    guess = pick((ws ?? []).map((w) => w.word)) ?? "something";
+  }
+  const { error } = await admin.rpc("faker_guess", { p_game: game.id, p_guess: guess });
+  if (error) return json({ error: error.message }, 409);
+  return json({ ok: true, guess });
 }
 
 Deno.serve(async (req) => {
@@ -55,6 +99,10 @@ Deno.serve(async (req) => {
       .select("id, host_id, phase, round, word_id").eq("id", gameId).maybeSingle();
     if (!game) return json({ error: "game not found" }, 404);
     if (game.host_id !== user.id) return json({ error: "only the host" }, 403);
+    if (body?.action === "guess") {
+      if (game.phase !== "guess") return json({ error: "not in the guess phase" }, 409);
+      return await botGuess(game);
+    }
     if (game.phase !== "clue" || !game.word_id) return json({ error: "not in the clue phase" }, 409);
 
     // bots that have a role this round and no clue yet
