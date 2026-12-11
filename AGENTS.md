@@ -15,6 +15,8 @@ Juego de deducción social. Todos reciben la misma palabra secreta menos el fake
 ## Reglas
 - Nunca poner la service role key en el cliente. La anon/publishable key es pública.
 - Probar con dos ventanas (una de ellas en incógnito) antes de declarar algo listo.
+- Un cambio de backend que añade fases, cambia lo que devuelve un RPC o cambia la puntuación NO se aplica en producción hasta que host.js, solo.js y player.js lo soporten (lección del 2026-12-10: la fase `guess` se desplegó antes que los clientes y las partidas se quedaron colgadas). Si no puede esperar, debe ser compatible con los clientes actuales.
+- Verificar con capturas a 1280×720 (portátil), 1440×900 y 390×844 (móvil), no solo a pantalla grande.
 
 ## Equipo — propiedad de archivos
 Regla del hackathon: **el código se actualiza con regularidad**. Cada agente hace commit en su rama como mínimo cada 10 minutos o tras cada cambio que funcione (mensajes del tipo `feat(design): …`). El líder fusiona en `main` con frecuencia y hace push.
