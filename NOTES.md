@@ -235,3 +235,22 @@ Scope: `js/player.js` only. I do not touch solo.js / reveal.js / host.js / css/s
 - A Sebastian no le gusta la estética noir (negro/rojo/dorado). `css/style.css` e `index.html` vuelven a 6c61a26 (tapete verde, Bungee/Rubik). **No reaplicar el noir.**
 - Bug encontrado y arreglado: `.role-card` e `.input` de screens.css chocaban con las del móvil (la carta de rol perdía el fondo de papel y salía desplazada a la derecha). Ahora screens.css las limita a `.solo` / `.hs` / `.home`.
 - Verificado en Chrome: inicio a 1440, solo a 390, fiesta con un móvil a 390 y el host jugando, sin errores de consola.
+
+## 2026-12-10 — BACKEND FAKER v3: la última oportunidad del faker, LIVE en svycyyhtbstdkomtnvgm
+Migraciones `20261210070000_last_chance.sql` + `20261210080000_guess_plural_fix.sql` aplicadas; `bots` desplegada con la acción `guess`. Los embeddings de `word_bank` ya están precalculados.
+Prueba con curl: **19/19 PASS**: (a) acierto → robada, faker +250 e inocentes +0; (b) fallo → puntuación normal; (c) `skip_guess`; (d) un bot faker pillado adivina vía `bots`; (e) si un no-faker llama a `faker_guess` → rechazado.
+
+### Firmas exactas
+| RPC / función | Quién | Devuelve | Notas |
+|---|---|---|---|
+| `reveal(p_game bigint) → jsonb` (cambiada) | host | `last_result` | Si `caught`: fase **`guess`**, `phase_ends_at = now()+20s`, `last_result.guess = {"pending": true}`, `stolen: false`, **todos los `delta` a 0** (aún no se aplica la puntuación). Si no: igual que antes, con `guess: null`. Idempotente en `guess` y `reveal`. |
+| `faker_guess(p_game bigint, p_guess text) → jsonb` | el faker humano de la ronda; o el host / service_role si el faker es un bot | `last_result` final | Solo en fase `guess` (si no, P0001 "No guess to make right now"). Si llama otro: 42501 "Only the faker can guess". Sin distinguir mayúsculas; acepta la palabra exacta, su plural (`+s`/`+es`) o el singular de una palabra plural. Pone `guess = {"word","correct","by":"human"|"bot"}`, `stolen = correct`, fase `reveal`. |
+| `skip_guess(p_game bigint) → jsonb` | host | `last_result` final | En fase `guess` (se acabó el tiempo): `guess = {"timeout": true}`, `stolen: false`, puntuación normal, fase `reveal`. Idempotente si ya está en `reveal`. |
+| Edge `bots`: `POST { game_id, action: "guess" }` | JWT del host | `{ ok: true, guess: "word" }` | Solo en fase `guess` y si el faker es un bot (si es humano: 409 "the faker is human"). Centroide de las pistas de los inocentes → la palabra de la categoría más cercana en `word_bank`. Tarda ~1 s. |
+
+Puntuación final:
+- No pillado: faker +200, +100 si la IA acusó a otro.
+- Pillado y sin robar (fallo o timeout): cada inocente que votó al faker +100; el faker +100 si la IA acusó a otro.
+- **Robada: faker +250 y los inocentes +0.**
+
+`start_round` sigue aceptando solo `lobby`/`reveal`, así que en fase `guess` devuelve P0001: hay que esperar al acierto o fallo, o a `skip_guess`.
