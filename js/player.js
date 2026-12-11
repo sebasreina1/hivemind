@@ -1,7 +1,7 @@
 // FAKER phone screens. Owned by UX. Contract: docs/FAKER.md.
 // render(root, ctx) starts (or redraws) the player app inside `root`. ctx is optional: { pin } overrides ?pin.
 // Screens: join → lobby (waiting room) → clue → vote → result, driven by games.phase over Realtime.
-import { ensureSession, myId, rpc, getGame, submitClue, vote, myVote, loadPlayers, loadClues, watchGame, COLORS } from "./api.js";
+import { sb, ensureSession, myId, rpc, getGame, submitClue, vote, myVote, loadPlayers, loadClues, watchGame, COLORS } from "./api.js";
 import { sfx, confetti, toggleMute, isMuted } from "./fx.js";
 
 const S = {
@@ -10,7 +10,7 @@ const S = {
   role: null, roleRound: 0,
   myClue: null, myVote: null, busy: false, error: "",
   channel: null, timer: 0, celebrated: 0, poll: 0,
-  pin: "", draftName: null, draftClue: "", showPin: false,
+  pin: "", draftName: null, draftClue: "", showPin: false, draftGuess: "", myGuess: null,
 };
 
 // ---------- tiny DOM helpers (user text only via textContent) ----------
@@ -114,9 +114,9 @@ async function onGame(g, initial = false) {
   const roundChanged = !prev || prev.round !== S.game.round || initial;
   if (prev && prev.phase !== S.game.phase) S.players = (await loadPlayers(S.game.id)) || S.players;
   if (roundChanged && S.game.phase !== "lobby") {
-    S.myClue = null; S.myVote = null; S.clues = []; S.draftClue = "";
+    S.myClue = null; S.myVote = null; S.clues = []; S.draftClue = ""; S.draftGuess = ""; S.myGuess = null;
   }
-  if (S.game.phase === "clue" || S.game.phase === "vote") {
+  if (S.game.phase === "clue" || S.game.phase === "vote" || S.game.phase === "guess") {
     if (S.roleRound !== S.game.round) {
       try {
         const r = await call(rpc.myRole(S.game.id));
@@ -131,6 +131,10 @@ async function onGame(g, initial = false) {
     if (S.game.phase === "vote" && !S.myVote) S.myVote = await myVote(S.game.id, S.game.round).catch(() => null);
   }
   if (S.game.phase === "vote" && prev?.phase === "clue") sfx.horn();
+  if (S.game.phase === "guess" && prev?.phase !== "guess") {
+    sfx.sting();
+    if (S.role?.is_faker) { vibrate([300, 100, 300]); fakerFlash("LAST CHANCE!", "Guess the word to steal the round."); }
+  }
   if (S.game.phase === "reveal") celebrate();
   draw();
 }
@@ -147,6 +151,7 @@ function draw() {
   else if (g.phase === "lobby") view = lobbyView();
   else if (g.phase === "clue") view = clueView();
   else if (g.phase === "vote") view = voteView();
+  else if (g.phase === "guess") view = guessView();
   else if (g.phase === "reveal") view = resultView();
   else view = h("div", { class: "card", text: "…" });
 
@@ -161,7 +166,7 @@ function draw() {
         h("span", { style: "flex:1" }), muteBtn)
     : null;
   // the faker's whole screen goes red while the role matters (clue + vote)
-  const fakerScreen = !!S.role?.is_faker && S.roleRound === g?.round && (g?.phase === "clue" || g?.phase === "vote");
+  const fakerScreen = !!S.role?.is_faker && S.roleRound === g?.round && (g?.phase === "clue" || g?.phase === "vote" || g?.phase === "guess");
   document.body.classList.toggle("is-faker", fakerScreen);
   const backdrop = fakerScreen ? h("div", { class: "faker-backdrop", "aria-hidden": "true",
     style: "position:fixed;inset:0;z-index:-1;background:var(--red,#d92b1c);background-image:repeating-linear-gradient(-45deg,#0000 0 18px,#0000001f 18px 36px)" }) : null;
@@ -183,7 +188,7 @@ function nowText() {
     return S.pin.length === 4 && !S.showPin ? "Type your name, then tap JOIN GAME." : "Type the 4-letter PIN from the big screen and your name.";
   }
   if (g.phase === "lobby") return "You're in! Look at the big screen: the host starts the round.";
-  if (!S.role || S.roleRound !== g.round) return "Sit tight: you play from the next round.";
+  if ((!S.role || S.roleRound !== g.round) && g.phase !== "reveal" && g.phase !== "guess") return "Sit tight: you play from the next round.";
   if (g.phase === "clue") {
     if (S.myClue) return `Done ✓ Wait for the others (${S.clues.length}/${S.players.length}). Keep your screen hidden!`;
     return S.role.is_faker ? "Fake it: type ONE word that fits the category, then SEND." : "Type ONE word that hints at the secret word, then SEND.";
@@ -191,6 +196,10 @@ function nowText() {
   if (g.phase === "vote") {
     if (S.myVote) return "Vote locked ✓ Wait for the reveal on the big screen.";
     return S.role.is_faker ? "Tap someone to blame. Don't vote yourself out!" : "Tap the player you think is the FAKER.";
+  }
+  if (g.phase === "guess") {
+    if (!S.role?.is_faker) return "Wait: the caught faker is guessing the word…";
+    return S.myGuess ? "Guess sent ✓ Look at the big screen." : "Type your guess for the secret word, then STEAL IT.";
   }
   if (g.phase === "reveal") return "Look at the big screen for the reveal. Next round soon.";
   return "";
@@ -352,15 +361,74 @@ function voteView() {
     S.error ? h("p", { class: "error", role: "alert", text: S.error }) : null);
 }
 
+async function sendGuess(guess) {
+  if (rpc.fakerGuess) return call(rpc.fakerGuess(S.game.id, guess));
+  const { data, error } = await sb.rpc("faker_guess", { p_game: S.game.id, p_guess: guess });   // until api.js has rpc.fakerGuess
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+function guessView() {
+  const res = S.game.last_result || {};
+  const head = h("div", { style: "display:flex;justify-content:center" }, timerEl());
+  if (!S.role?.is_faker) {
+    return h("section", { class: "guess", style: "display:grid;gap:16px;text-align:center" }, head,
+      h("div", {}, h("span", { class: "stamp inline show", style: "font-size:clamp(40px,14vw,90px)", text: "CAUGHT!" })),
+      h("div", { class: "card" },
+        h("p", { class: "card-title", text: "BUT WAIT…" }),
+        h("div", { class: "word", style: `font-size:${hugeSize(res.faker?.name || "?")};color:${res.faker?.color || "inherit"};text-shadow:3px 3px 0 var(--ink)`, text: label(res.faker || {}) || "?" }),
+        h("p", { class: "big", text: "is guessing the secret word. If they get it, they steal the round!" })));
+  }
+  const r = S.role;
+  if (S.myGuess) {
+    return h("section", { class: "guess", style: "display:grid;gap:16px;text-align:center" }, head,
+      h("div", { class: "card faker-card" }, h("p", { class: "card-title", text: "YOUR GUESS" }),
+        h("div", { class: "word", style: `font-size:${hugeSize(S.myGuess)}`, text: S.myGuess }),
+        h("p", { class: "big", text: "Fingers crossed… 🤞" })));
+  }
+  const input = h("input", { id: "p-guess", class: "input", maxlength: "24", placeholder: "The secret word is…", autocomplete: "off",
+    autocapitalize: "off", spellcheck: "false", enterkeyhint: "send", required: true, style: "font-size:24px",
+    oninput: (e) => { S.draftGuess = e.target.value; } });
+  input.value = S.draftGuess;
+  const form = h("form", { class: "dock guess-form", style: "background:transparent", onsubmit: async (e) => {
+      e.preventDefault();
+      const guess = input.value.trim().slice(0, 24);
+      if (!guess) return input.focus();
+      S.busy = true; S.error = ""; draw();
+      try { await sendGuess(guess); S.myGuess = guess; sfx.submit(); }
+      catch (err) { S.error = errText(err); }
+      finally { S.busy = false; draw(); }
+    } },
+    input, h("button", { class: "btn btn-primary", type: "submit", disabled: S.busy }, S.busy ? "…" : "STEAL IT"));
+  return h("section", { class: "guess", style: "display:grid;gap:16px" }, head,
+    h("div", { class: "card faker-card role-card" },
+      h("p", { class: "card-title", text: "YOU GOT CAUGHT… BUT" }),
+      h("div", { class: "word", style: `font-size:${hugeSize("LAST CHANCE")}`, text: "LAST CHANCE!" }),
+      h("p", { class: "big", text: "Guess the secret word to steal the round." }),
+      h("span", { class: "category", text: r.category || "?" })),
+    S.error ? h("p", { class: "error", role: "alert", style: "color:var(--paper,#f6ecd6);font-weight:900", text: S.error }) : null, form);
+}
+
+/** "X guessed “word”: STOLEN!" / "guessed wrong" / "ran out of time" — null when there was no guess. */
+function guessLine(res) {
+  const g = res.guess, who = label(res.faker || {}) || "The faker";
+  if (!g || g.pending) return null;
+  if (g.timeout) return `${who} ran out of time to guess.`;
+  if (g.word != null) return res.stolen || g.correct ? `${who} guessed “${g.word}”: STOLEN!` : `${who} guessed “${g.word}”: wrong.`;
+  return null;
+}
+
 /** One line that explains the points, so "GOT AWAY +100" never looks like a bug. */
 function whyPoints(res, iAmFaker, delta) {
   if (iAmFaker) {
+    if (res.stolen) return `+${delta} you guessed the word and stole the round!`;
     if (!delta) return "They caught you, and so did the AI.";
     const parts = [];
     if (!res.caught) parts.push("+200 nobody caught you");
     if (res.ai_suspect && !res.ai_correct) parts.push("+100 you fooled the AI");
     return parts.join(" · ") || `+${delta}`;
   }
+  if (res.stolen) return "The faker stole the round: nobody scores.";
   return delta > 0 ? "You voted for the faker ✓" : "You didn't vote for the faker.";
 }
 
@@ -369,8 +437,10 @@ function resultView() {
   const me = (res.scores || []).find((s) => s.user_id === S.uid);
   const iAmFaker = res.faker?.user_id === S.uid;
   const delta = me?.delta ?? 0;
-  const stamp = iAmFaker ? (res.caught ? "BUSTED" : "FOOLED 'EM") : (res.caught ? "CAUGHT!" : "GOT AWAY");
-  const good = iAmFaker ? !res.caught : res.caught;
+  const stamp = res.stolen ? (iAmFaker ? "STOLE IT!" : "STOLEN!")
+    : iAmFaker ? (res.caught ? "BUSTED" : "FOOLED 'EM") : (res.caught ? "CAUGHT!" : "GOT AWAY");
+  const good = res.stolen ? iAmFaker : iAmFaker ? !res.caught : res.caught;
+  const gl = guessLine(res);
   const rank = (res.scores || []).findIndex((s) => s.user_id === S.uid);
   return h("section", { class: `result ${res.caught ? "caught" : "escaped"}`, style: "display:grid;gap:18px;text-align:center" },
     h("div", {}, h("span", { class: `stamp inline show${good ? " fooled" : ""}`, style: "font-size:clamp(34px,12vw,80px)", text: stamp })),
@@ -379,6 +449,7 @@ function resultView() {
     h("div", { class: "card" },
       h("p", { class: "card-title", text: "THE FAKER WAS" }),
       h("div", { class: "word", style: `font-size:${hugeSize(res.faker?.name || "?")};color:${res.faker?.color || "inherit"};text-shadow:3px 3px 0 var(--ink)`, text: res.faker?.name || "?" }),
+      gl ? h("p", { class: "big guess-line", style: `font-weight:900;color:${res.stolen ? "var(--red,#d92b1c)" : "var(--ink,#111)"}`, text: gl }) : null,
       h("p", {}, "The word was ", h("b", { text: res.word || "?" }), "."),
       res.ai_suspect ? h("p", { style: "color:var(--ink-2,#444);font-weight:700" }, "🤖 The AI accused ", h("b", { text: res.ai_suspect.name }),
         res.ai_correct ? ", and got it right." : ", and got it wrong.") : null),
@@ -394,15 +465,15 @@ function announceRole(role, initial) {
   if (!initial) role.is_faker ? sfx.faker() : sfx.pop();
 }
 /** Full-screen red "YOU ARE THE FAKER" for 2.5 s (tap to close), on top of everything. */
-function fakerFlash() {
+function fakerFlash(top = "SHHH… YOU ARE THE", sub = "Nobody told you the word. Blend in.") {
   document.querySelector(".faker-flash")?.remove();
   const el = h("div", { class: "faker-flash", role: "alert",
     style: "position:fixed;inset:0;z-index:200;display:grid;place-content:center;gap:2vh;text-align:center;padding:6vw;" +
       "background:var(--red,#d92b1c);color:var(--paper,#f6ecd6);cursor:pointer;animation:pop .35s cubic-bezier(.3,1.6,.5,1) both",
     onclick: () => el.remove() },
-    h("div", { style: "font:400 clamp(20px,6vw,32px) var(--display,inherit);letter-spacing:2px", text: "SHHH… YOU ARE THE" }),
+    h("div", { style: "font:400 clamp(20px,6vw,32px) var(--display,inherit);letter-spacing:2px", text: top }),
     h("div", { class: "word", style: `margin:0;color:inherit;text-shadow:5px 5px 0 var(--ink,#111);font-size:${hugeSize("FAKER")}`, text: "FAKER" }),
-    h("div", { style: "font-weight:900;font-size:clamp(18px,5vw,26px)", text: "Nobody told you the word. Blend in." }));
+    h("div", { style: "font-weight:900;font-size:clamp(18px,5vw,26px)", text: sub }));
   document.body.append(el);
   setTimeout(() => el.remove(), 2500);
 }
